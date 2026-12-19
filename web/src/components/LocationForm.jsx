@@ -1,9 +1,10 @@
+import { Flag } from './ui.jsx';
 import React, { useState } from 'react';
 import Modal from './Modal.jsx';
 import PlacePicker from './PlacePicker.jsx';
 import { api, saveOrQueue } from '../api.js';
 import { t } from '../i18n.js';
-import { flag, today } from '../dates.js';
+import { today } from '../dates.js';
 
 export default function LocationForm({ initial, day, onClose, onSaved }) {
   const [loc, setLoc] = useState(initial || { day: day || today(), name: '', region: '', country: '', cc: '', arrived: '', departed: '', note: '' });
@@ -23,8 +24,8 @@ export default function LocationForm({ initial, day, onClose, onSaved }) {
       footer={<>{initial && <button className="btn danger" onClick={remove}>{t('Delete')}</button>}<button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary" disabled={!loc.name || busy} onClick={save}>{t('Save')}</button></>}>
       <div className="field"><label>{t('Day')}</label><input type="date" value={loc.day} onChange={e => set('day', e.target.value)} /></div>
       {loc.name ? (
-        <div className="row"><span className="place-chip">{flag(loc.cc)} <b>{loc.name}</b> <span className="muted small">{[loc.region, loc.country].filter(Boolean).join(', ')}</span></span>
-          <button className="btn link small" onClick={() => setLoc(l => ({ ...l, name: '', region: '', country: '', cc: '', lat: null, lon: null }))}>{t('Change')}</button></div>
+        <div className="row"><span className="chip"><Flag cc={loc.cc} /> <b>{loc.name}</b> <span className="muted small">{[loc.region, loc.country].filter(Boolean).join(', ')}</span></span>
+          <button className="btn link smallall" onClick={() => setLoc(l => ({ ...l, name: '', region: '', country: '', cc: '', lat: null, lon: null }))}>{t('Change')}</button></div>
       ) : (
         <div className="field"><label>{t('Place')}</label><PlacePicker autoFocus onPick={p => setLoc(l => ({ ...l, ...p }))} /></div>
       )}

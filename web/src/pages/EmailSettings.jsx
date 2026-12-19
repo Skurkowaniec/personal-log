@@ -18,7 +18,7 @@ export default function EmailSettings() {
     catch (e) { setMsg(e.message); } finally { setBusy(false); }
   };
   return (
-    <div className="grid dash">
+    <div className="grid auto">
       <section className="card">
         <h2>{t('Connected mailboxes')}</h2>
         {!accounts?.length ? <div className="empty">{t('No mailboxes yet.')}</div> : (
@@ -27,9 +27,9 @@ export default function EmailSettings() {
               <div className="row" style={{ justifyContent: 'space-between' }}><b>{a.name}</b><span className="small muted">{t('{n} emails', { n: a.email_count })}</span></div>
               <div className="small muted">{a.last_error ? <span className="danger">{a.last_error}</span> : a.last_sync ? t('Synced {d}', { d: new Date(a.last_sync).toLocaleString() }) : t('Importing…')}</div>
               <div className="row">
-                <button className="btn small" onClick={async () => { const r = await api.post(`/api/email/accounts/${a.id}/sync`); toast(r.ok ? t('{n} new emails', { n: r.added }) : r.error); reload(); changed(); }}>{t('Sync now')}</button>
-                <label className="row small"><input type="checkbox" checked={!!a.enabled} onChange={async e => { await api.put('/api/email/accounts/' + a.id, { enabled: e.target.checked }); reload(); changed(); }} /> {t('Show')}</label>
-                <button className="btn small danger" onClick={async () => { if (confirm(t('Disconnect this mailbox? Imported email headers are removed from the journal (nothing is deleted from your mailbox).'))) { await api.del('/api/email/accounts/' + a.id); reload(); changed(); } }}>{t('Disconnect')}</button>
+                <button className="btn sm" onClick={async () => { const r = await api.post(`/api/email/accounts/${a.id}/sync`); toast(r.ok ? t('{n} new emails', { n: r.added }) : r.error); reload(); changed(); }}>{t('Sync now')}</button>
+                <label className="check"><input type="checkbox" checked={!!a.enabled} onChange={async e => { await api.put('/api/email/accounts/' + a.id, { enabled: e.target.checked }); reload(); changed(); }} /> {t('Show')}</label>
+                <button className="btn sm danger" onClick={async () => { if (confirm(t('Disconnect this mailbox? Imported email headers are removed from the journal (nothing is deleted from your mailbox).'))) { await api.del('/api/email/accounts/' + a.id); reload(); changed(); } }}>{t('Disconnect')}</button>
               </div>
             </li>))}</ul>)}
         <p className="small muted">{t('Only the date, sender, recipients and subject are read and stored (encrypted) on this PC. Nothing is ever sent, moved or deleted.')}</p>

@@ -2,17 +2,19 @@ import React, { useState } from 'react';
 import { api } from '../api.js';
 import { t, languages, setLanguage } from '../i18n.js';
 import PlacePicker from '../components/PlacePicker.jsx';
+import { applyTheme } from '../theme.js';
+import { BookOpen } from 'lucide-react';
 
 // First-run wizard: makes the app the buyer's own. Nothing is tied to the seller.
 export default function Setup({ onDone }) {
   const [step, setStep] = useState(0);
-  const [p, setP] = useState({ name: '', appName: 'Personal Log', homeCountry: '', homeCity: '', language: 'en', theme: 'light', accent: '#4f46e5', weekStart: 1,
+  const [p, setP] = useState({ name: '', appName: 'Personal Log', homeCountry: '', homeCity: '', language: 'en', theme: 'system', accent: '#6366f1', weekStart: 1,
     modules: { calendar: true, locations: true, email: true, ai: false } });
   const [pw, setPw] = useState(''); const [pw2, setPw2] = useState('');
   const [recovery, setRecovery] = useState(null);
   const [err, setErr] = useState('');
   const [saved, setSaved] = useState(false);
-  const set = (k, v) => setP(x => ({ ...x, [k]: v }));
+  const set = (k, v) => { setP(x => ({ ...x, [k]: v })); if (k === 'theme') applyTheme(v); if (k === 'accent') applyTheme(undefined, v); };
   const create = async () => {
     setErr('');
     if (pw.length < 8) return setErr(t('Use at least 8 characters.'));
@@ -28,7 +30,7 @@ export default function Setup({ onDone }) {
     w.document.close(); w.focus(); w.print();
   };
   return (
-    <div className="center-screen"><div className="card auth-card stack" style={{ width: 'min(520px, 100%)' }}>
+    <div className="auth"><div className="auth-card stack" style={{ width: 'min(520px, 100%)' }}>
       {step === 0 && <>
         <h1>{t('Welcome')}</h1>
         <p className="muted">{t('This is your private journal, calendar and travel log. Everything is stored encrypted on this computer and belongs only to you.')}</p>
@@ -38,7 +40,7 @@ export default function Setup({ onDone }) {
           </select></div>
         <div className="field"><label>{t('Your name')}</label><input type="text" value={p.name} onChange={e => set('name', e.target.value)} autoFocus /></div>
         <div className="field"><label>{t('Home city (used to count days away)')}</label>
-          {p.homeCity ? <div className="row"><span className="place-chip">{p.homeCity}</span><button className="btn link small" onClick={() => { set('homeCity', ''); set('homeCountry', ''); }}>{t('Change')}</button></div>
+          {p.homeCity ? <div className="row"><span className="chip">{p.homeCity}</span><button className="btn link smallall" onClick={() => { set('homeCity', ''); set('homeCountry', ''); }}>{t('Change')}</button></div>
             : <PlacePicker onPick={c => setP(x => ({ ...x, homeCity: [c.name, c.country].filter(Boolean).join(', '), homeCountry: c.cc }))} />}
         </div>
         <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn primary" onClick={() => setStep(1)}>{t('Next')}</button></div>
@@ -47,13 +49,13 @@ export default function Setup({ onDone }) {
         <h2>{t('Make it yours')}</h2>
         <div className="field"><label>{t('App name')}</label><input type="text" value={p.appName} onChange={e => set('appName', e.target.value)} /></div>
         <div className="row">
-          <div className="field" style={{ flex: 1 }}><label>{t('Theme')}</label><select value={p.theme} onChange={e => set('theme', e.target.value)}><option value="light">{t('Light')}</option><option value="dark">{t('Dark')}</option><option value="system">{t('Follow Windows')}</option></select></div>
+          <div className="field" style={{ flex: 1 }}><label>{t('Theme')}</label><select value={p.theme} onChange={e => set('theme', e.target.value)}><option value="system">{t('Automatic (follow Windows)')}</option><option value="light">{t('Light')}</option><option value="dark">{t('Dark')}</option></select></div>
           <div className="field" style={{ width: 110 }}><label>{t('Colour')}</label><input type="color" value={p.accent} onChange={e => set('accent', e.target.value)} style={{ height: 40, width: '100%' }} /></div>
           <div className="field" style={{ flex: 1 }}><label>{t('Week starts on')}</label><select value={p.weekStart} onChange={e => set('weekStart', +e.target.value)}><option value={1}>{t('Monday')}</option><option value={0}>{t('Sunday')}</option><option value={6}>{t('Saturday')}</option></select></div>
         </div>
         <div className="field"><label>{t('Modules')}</label>
           {[['calendar', 'Calendar'], ['locations', 'Location history'], ['email', 'Email integration'], ['ai', 'AI assistant (off until you add a key)']].map(([k, label]) => (
-            <label key={k} className="row small"><input type="checkbox" checked={p.modules[k]} onChange={e => set('modules', { ...p.modules, [k]: e.target.checked })} /> {t(label)}</label>
+            <label key={k} className="check"><input type="checkbox" checked={p.modules[k]} onChange={e => set('modules', { ...p.modules, [k]: e.target.checked })} /> {t(label)}</label>
           ))}
         </div>
         <div className="row" style={{ justifyContent: 'space-between' }}><button className="btn" onClick={() => setStep(0)}>{t('Back')}</button><button className="btn primary" onClick={() => setStep(2)}>{t('Next')}</button></div>
@@ -71,7 +73,7 @@ export default function Setup({ onDone }) {
         <p className="muted small">{t('If you forget your password, this key is the only way to open your journal. Print it or write it down and keep it somewhere safe.')}</p>
         <div className="recovery">{recovery}</div>
         <div className="row"><button className="btn" onClick={printKey}>{t('Print')}</button><button className="btn" onClick={() => navigator.clipboard?.writeText(recovery)}>{t('Copy')}</button></div>
-        <label className="row small"><input type="checkbox" checked={saved} onChange={e => setSaved(e.target.checked)} /> {t('I have stored my recovery key safely')}</label>
+        <label className="check"><input type="checkbox" checked={saved} onChange={e => setSaved(e.target.checked)} /> {t('I have stored my recovery key safely')}</label>
         <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn primary" disabled={!saved} onClick={onDone}>{t('Open my journal')}</button></div>
       </>}
     </div></div>

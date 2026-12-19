@@ -1,8 +1,9 @@
+import { Flag } from '../components/ui.jsx';
 import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { go } from '../router.js';
-import { fmtDay, timeOf, flag } from '../dates.js';
+import { fmtDay, timeOf } from '../dates.js';
 
 const Snip = ({ text }) => <span>{String(text || '').split(/(\[\[.*?\]\])/).map((p, i) => p.startsWith('[[') ? <mark key={i}>{p.slice(2, -2)}</mark> : p)}</span>;
 
@@ -17,17 +18,17 @@ export default function Search({ route }) {
   const total = res ? res.entries.length + res.locations.length + res.events.length + (res.emails?.length || 0) : 0;
   return (
     <div>
-      <div className="page-head"><h1>{t('Search')}</h1></div>
+      <div className="page-head"><div><div className="eyebrow">{t('Find anything')}</div><h1>{t('Search')}</h1></div></div>
       <input type="search" autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search entries, places and appointments…')} style={{ fontSize: '1.1rem', padding: 12, marginBottom: 16 }} />
       {res && total === 0 && <div className="empty">{t('Nothing found for "{q}".', { q })}</div>}
-      {res && <div className="grid dash">
+      {res && <div className="grid auto">
         {res.entries.length > 0 && <section className="card" style={{ gridColumn: '1 / -1' }}>
           <h2>{t('Entries')} <span className="pill">{res.entries.length}</span></h2>
           <ul className="list">{res.entries.map(e => <li key={e.id} style={{ cursor: 'pointer' }} onClick={() => go('/?day=' + e.day)}>
-            <div className="small muted">{fmtDay(e.day)}</div><div className="entry-title">{e.title || t('Entry')}</div><div className="small"><Snip text={e.snippet} /></div></li>)}</ul>
+            <div className="small muted">{fmtDay(e.day)}</div><div className="title">{e.title || t('Entry')}</div><div className="small"><Snip text={e.snippet} /></div></li>)}</ul>
         </section>}
         {res.locations.length > 0 && <section className="card"><h2>{t('Places')} <span className="pill">{res.locations.length}</span></h2>
-          <ul className="list">{res.locations.map(l => <li key={l.id} style={{ cursor: 'pointer' }} onClick={() => go('/?day=' + l.day)}>{flag(l.cc)} <b>{l.name}</b> <span className="muted small">{[l.region, l.country].filter(Boolean).join(', ')} · {fmtDay(l.day, { day: 'numeric', month: 'short', year: 'numeric' })}</span></li>)}</ul></section>}
+          <ul className="list">{res.locations.map(l => <li key={l.id} style={{ cursor: 'pointer' }} onClick={() => go('/?day=' + l.day)}><Flag cc={l.cc} /> <b>{l.name}</b> <span className="muted small">{[l.region, l.country].filter(Boolean).join(', ')} · {fmtDay(l.day, { day: 'numeric', month: 'short', year: 'numeric' })}</span></li>)}</ul></section>}
         {res.events.length > 0 && <section className="card"><h2>{t('Appointments')} <span className="pill">{res.events.length}</span></h2>
           <ul className="list">{res.events.map(ev => { const d = ev.all_day ? ev.start : new Date(ev.start).toISOString().slice(0, 10);
             return <li key={ev.id} className="ev" style={{ cursor: 'pointer' }} onClick={() => go('/calendar?view=day&day=' + d)}><span className="bar" style={{ background: ev.color }} /><div><b>{ev.title}</b><div className="small muted">{ev.all_day ? fmtDay(ev.start) : `${fmtDay(d)} ${timeOf(ev.start)}`} · {ev.calendar_name}</div></div></li>; })}</ul></section>}

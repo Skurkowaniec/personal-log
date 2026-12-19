@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { X } from 'lucide-react';
 export default function Modal({ title, onClose, children, footer }) {
   useEffect(() => {
     const k = e => e.key === 'Escape' && onClose();
@@ -7,9 +8,9 @@ export default function Modal({ title, onClose, children, footer }) {
   return (
     <div className="modal-bg" onMouseDown={e => e.target === e.currentTarget && onClose()}>
       <div className="modal stack" role="dialog" aria-label={title}>
-        <div className="row" style={{ justifyContent: 'space-between' }}><h2 style={{ margin: 0 }}>{title}</h2><button className="btn link" onClick={onClose} aria-label="Close">✕</button></div>
+        <div className="modal-head"><h2>{title}</h2><button className="btn ghost icon sm" onClick={onClose} aria-label="Close"><X className="ico-sm" /></button></div>
         {children}
-        {footer && <div className="row" style={{ justifyContent: 'flex-end' }}>{footer}</div>}
+        {footer && <div className="modal-foot">{footer}</div>}
       </div>
     </div>
   );

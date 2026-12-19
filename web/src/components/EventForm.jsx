@@ -28,7 +28,7 @@ export default function EventForm({ initial, day, onClose, onSaved }) {
       {readOnly && <div className="small muted">{t('From {cal}. Imported appointments are read-only here; change them in the original calendar.', { cal: initial.calendar_name })}</div>}
       <fieldset disabled={readOnly} style={{ border: 'none', padding: 0, margin: 0 }} className="stack">
         <div className="field"><label>{t('Title')}</label><input type="text" value={f.title} onChange={e => set('title', e.target.value)} autoFocus /></div>
-        <label className="row small"><input type="checkbox" checked={f.allDay} onChange={e => set('allDay', e.target.checked)} /> {t('All day')}</label>
+        <label className="check"><input type="checkbox" checked={f.allDay} onChange={e => set('allDay', e.target.checked)} /> {t('All day')}</label>
         <div className="row">
           <div className="field" style={{ flex: 1 }}><label>{t('From')}</label><input type="date" value={f.day} onChange={e => set('day', e.target.value)} /></div>
           {!f.allDay && <div className="field" style={{ width: 120 }}><label>&nbsp;</label><input type="time" value={f.start} onChange={e => set('start', e.target.value)} /></div>}

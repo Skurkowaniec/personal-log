@@ -5,6 +5,9 @@ import { useApp } from '../context.js';
 import { useData, changed } from '../useData.js';
 import { registerSecurityKey } from '../webauthn.js';
 import EmailSettings from './EmailSettings.jsx';
+import Modal from '../components/Modal.jsx';
+import { Switch } from '../components/ui.jsx';
+import { applyTheme } from '../theme.js';
 
 const SECTIONS = [
   ['profile', 'Profile and appearance'], ['calendars', 'Calendars'], ['email', 'Email'], ['devices', 'Phone and work PC'],
@@ -15,9 +18,9 @@ export default function Settings({ route }) {
   const sec = route.parts[1] || 'profile';
   return (
     <div>
-      <div className="page-head"><h1>{t('Settings')}</h1></div>
-      <div className="row" style={{ marginBottom: 16 }}>
-        {SECTIONS.map(([k, label]) => <a key={k} href={'#/settings/' + k} className={'btn small' + (sec === k ? ' primary' : '')} style={{ textDecoration: 'none' }}>{t(label)}</a>)}
+      <div className="page-head"><div><div className="eyebrow">{t('Make it yours')}</div><h1>{t('Settings')}</h1></div></div>
+      <div className="tabs-line">
+        {SECTIONS.map(([k, label]) => <a key={k} href={'#/settings/' + k} className={sec === k ? 'active' : ''}>{t(label)}</a>)}
       </div>
       {sec === 'profile' && <Profile />}
       {sec === 'calendars' && <Calendars />}
@@ -33,7 +36,7 @@ export default function Settings({ route }) {
 function Profile() {
   const { profile, refresh, toast } = useApp();
   const [p, setP] = useState(profile);
-  const set = (k, v) => setP(x => ({ ...x, [k]: v }));
+  const set = (k, v) => { setP(x => ({ ...x, [k]: v })); if (k === 'theme') applyTheme(v); if (k === 'accent') applyTheme(undefined, v); };
   const save = async () => { await api.put('/api/profile', p); if (p.language) setLanguage(p.language); await refresh(); toast(t('Saved')); };
   return (
     <section className="card stack" style={{ maxWidth: 640 }}>
@@ -46,13 +49,13 @@ function Profile() {
         <div className="field" style={{ flex: 1 }}><label>{t('Home country code (e.g. PL)')}</label><input type="text" maxLength={2} value={p.homeCountry || ''} onChange={e => set('homeCountry', e.target.value.toUpperCase())} /></div>
       </div>
       <div className="row">
-        <div className="field" style={{ flex: 1 }}><label>{t('Theme')}</label><select value={p.theme} onChange={e => set('theme', e.target.value)}><option value="light">{t('Light')}</option><option value="dark">{t('Dark')}</option><option value="system">{t('Follow Windows')}</option></select></div>
-        <div className="field" style={{ width: 110 }}><label>{t('Colour')}</label><input type="color" value={p.accent || '#4f46e5'} onChange={e => set('accent', e.target.value)} style={{ height: 40, width: '100%' }} /></div>
+        <div className="field" style={{ flex: 1 }}><label>{t('Theme')}</label><div className="seg">{[['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => <button key={v} type="button" className={(p.theme || 'system') === v ? 'active' : ''} onClick={() => set('theme', v)}>{t(l)}</button>)}</div></div>
+        <div className="field" style={{ width: 110 }}><label>{t('Colour')}</label><input type="color" value={p.accent || '#6366f1'} onChange={e => set('accent', e.target.value)} style={{ height: 40, width: '100%' }} /></div>
         <div className="field" style={{ flex: 1 }}><label>{t('Week starts on')}</label><select value={p.weekStart ?? 1} onChange={e => set('weekStart', +e.target.value)}><option value={1}>{t('Monday')}</option><option value={0}>{t('Sunday')}</option><option value={6}>{t('Saturday')}</option></select></div>
       </div>
       <div className="field"><label>{t('Modules')}</label>
         {[['calendar', 'Calendar'], ['locations', 'Location history'], ['email', 'Email integration'], ['ai', 'AI assistant']].map(([k, label]) => (
-          <label key={k} className="row small"><input type="checkbox" checked={p.modules?.[k] !== false} onChange={e => set('modules', { ...p.modules, [k]: e.target.checked })} /> {t(label)}</label>))}
+          <label key={k} className="check"><input type="checkbox" checked={p.modules?.[k] !== false} onChange={e => set('modules', { ...p.modules, [k]: e.target.checked })} /> {t(label)}</label>))}
       </div>
       <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn primary" onClick={save}>{t('Save')}</button></div>
     </section>
@@ -82,20 +85,20 @@ function Calendars() {
     toast(t('Imported {n} appointments.', { n: r.count })); reload(); changed();
   };
   return (
-    <div className="grid dash">
+    <div className="grid auto">
       <section className="card">
         <h2>{t('Your calendars')}</h2>
         <ul className="list">{(data || []).map(c => (
           <li key={c.id} className="stack" style={{ gap: 6 }}>
             <div className="row" style={{ justifyContent: 'space-between' }}>
               <span className="row"><input type="color" value={c.color} onChange={async e => { await api.put('/api/calendars/' + c.id, { color: e.target.value }); reload(); changed(); }} style={{ width: 28, height: 28, border: 'none', background: 'none' }} /><b>{c.name}</b><span className="small muted">{t('{n} appointments', { n: c.event_count })}</span></span>
-              <label className="row small"><input type="checkbox" checked={!!c.enabled} onChange={async e => { await api.put('/api/calendars/' + c.id, { enabled: e.target.checked }); reload(); changed(); }} /> {t('Show')}</label>
+              <label className="check"><input type="checkbox" checked={!!c.enabled} onChange={async e => { await api.put('/api/calendars/' + c.id, { enabled: e.target.checked }); reload(); changed(); }} /> {t('Show')}</label>
             </div>
             {c.kind === 'ics' && <div className="small muted">{c.last_error ? <span className="danger">{t('Last sync failed: {e}', { e: c.last_error })}</span> : c.last_sync ? t('Synced {d}', { d: new Date(c.last_sync).toLocaleString() }) : t('Not synced yet')}</div>}
             <div className="row">
-              {c.kind === 'ics' && <button className="btn small" onClick={async () => { const r = await api.post(`/api/calendars/${c.id}/sync`); toast(r.ok ? t('Synced {n} appointments', { n: r.count }) : r.error); reload(); changed(); }}>{t('Sync now')}</button>}
-              {c.kind !== 'ics' && <label className="btn small">{t('Import .ics file')}<input type="file" accept=".ics,text/calendar" hidden onChange={e => e.target.files[0] && importFile(c, e.target.files[0])} /></label>}
-              {c.id !== 'local' && <button className="btn small danger" onClick={async () => { if (confirm(t('Remove this calendar and its imported appointments?'))) { await api.del('/api/calendars/' + c.id); reload(); changed(); } }}>{t('Remove')}</button>}
+              {c.kind === 'ics' && <button className="btn sm" onClick={async () => { const r = await api.post(`/api/calendars/${c.id}/sync`); toast(r.ok ? t('Synced {n} appointments', { n: r.count }) : r.error); reload(); changed(); }}>{t('Sync now')}</button>}
+              {c.kind !== 'ics' && <label className="btn sm">{t('Import .ics file')}<input type="file" accept=".ics,text/calendar" hidden onChange={e => e.target.files[0] && importFile(c, e.target.files[0])} /></label>}
+              {c.id !== 'local' && <button className="btn sm danger" onClick={async () => { if (confirm(t('Remove this calendar and its imported appointments?'))) { await api.del('/api/calendars/' + c.id); reload(); changed(); } }}>{t('Remove')}</button>}
             </div>
           </li>))}</ul>
       </section>
@@ -116,42 +119,48 @@ function Calendars() {
 }
 
 function Devices() {
-  const { toast, status } = useApp();
-  const { data: net, reload } = useData(() => api.get('/api/network'), []);
-  const { data: settings, reload: reloadS } = useData(() => api.get('/api/settings'), []);
-  const { data: tfa } = useData(() => api.get('/api/2fa'), []);
-  const toggle = async on => {
-    await api.put('/api/settings', { allowRemote: on });
-    toast(on ? t('Access from other devices is on') : t('Access from other devices is off'));
-    setTimeout(() => { reload(); reloadS(); }, 800);
-  };
-  const port = net?.port || 4321;
-  const protectedOk = tfa && (tfa.enabled || tfa.keys > 0);
+  const { toast } = useApp();
+  const { data: c, reload } = useData(() => api.get('/api/companion'), []);
+  const [pairing, setPairing] = useState(null);
+  const [name, setName] = useState('My iPhone');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const run = async fn => { setErr(''); setBusy(true); try { await fn(); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
   return (
-    <div className="grid dash">
+    <div className="grid cols-2">
       <section className="card stack">
-        <h2>{t('Access from my other devices')}</h2>
-        {!status.localWindow && <div className="banner">{t('You are using the app from another device. Change this on the home PC.')}</div>}
-        <label className="row"><input type="checkbox" disabled={!status.localWindow} checked={!!settings?.allowRemote} onChange={e => toggle(e.target.checked)} /> {t('Also allow access by IP address on my home network (not needed for Tailscale)')}</label>
-        {!protectedOk && <div className="banner">{t('Before you open it to the internet, add a second sign-in step in Security (your YubiKey or an authenticator app).')}</div>}
-        {net && <div className="small muted">{t('This PC')}: <b>{net.hostname}</b>, {t('port')} {port}. {net.addresses.map(a => `${a.address}${a.tailscale ? ' (Tailscale)' : ''}`).join(', ')}</div>}
-        <p className="small muted">{t('Data never leaves this computer. Other devices open the app live from here, so there is nothing to sync and nothing stored on them.')}</p>
+        <div className="card-head" style={{ marginBottom: 0 }}><h2>{t('Companion app')}</h2>
+          <Switch checked={c?.enabled} disabled={busy} onChange={on => run(async () => { if (on) await api.post('/api/companion/enable'); else if (confirm(t('Turn off the companion? All connected devices will be disconnected.'))) await api.post('/api/companion/disable'); reload(); })} /></div>
+        <p className="small muted">{t('Use Personal Log on your iPhone, Android phone or work PC browser. Nothing to install on the home PC and no network setup: devices talk to this PC through an encrypted relay.')}</p>
+        <div className="note">{t('End-to-end encrypted: the relay only passes on scrambled data. Your journal stays on this PC; devices can write new entries and view the last 60 days while online.')}</div>
+        {c?.enabled && <div className="xs faint">{c.lastError ? <span className="danger">{t('Relay problem: {e}', { e: c.lastError })}</span> : c.lastPoll ? t('Last checked {d}', { d: new Date(c.lastPoll).toLocaleTimeString() }) : t('Connecting…')}</div>}
+        {err && <div className="danger small">{err}</div>}
       </section>
       <section className="card stack">
-        <h2>{t('Phone (companion app)')}</h2>
-        <ol className="small" style={{ paddingLeft: 18, margin: 0 }}>
-          <li>{t('Install Tailscale on this PC and on your phone, signed in to the same account.')}</li>
-          <li>{t('On this PC, open a terminal and run:')} <code>tailscale serve --bg {port}</code></li>
-          <li>{t('Open the https://… address it prints on your phone, sign in, then choose "Add to Home Screen".')}</li>
-        </ol>
-        <p className="small muted">{t('The phone app sends new entries and check-ins home; while offline they wait on the phone and are sent automatically. You can browse your history when online; nothing else is stored on the phone.')}</p>
+        <h2>{t('Connected devices')}</h2>
+        {!c?.enabled ? <div className="empty">{t('Turn on the companion app first.')}</div> : <>
+          <ul className="list">{(c.devices || []).map(d => (
+            <li key={d.id} className="row between"><div><div className="title">{d.name}</div><div className="xs faint">{d.lastSeen ? t('Last seen {d}', { d: new Date(d.lastSeen).toLocaleString() }) : t('Not used yet')}</div></div>
+              <button className="btn sm danger" onClick={() => run(async () => { await api.del('/api/companion/devices/' + d.id); reload(); toast(t('Device disconnected')); })}>{t('Disconnect')}</button></li>))}
+            {!c.devices?.length && <li className="empty">{t('No devices yet.')}</li>}</ul>
+          <div className="row"><input type="text" value={name} onChange={e => setName(e.target.value)} style={{ flex: 1 }} placeholder={t('Device name')} />
+            <button className="btn primary" disabled={busy || !name} onClick={() => run(async () => { setPairing(await api.post('/api/companion/pair', { name })); reload(); })}>{t('Connect a device')}</button></div>
+        </>}
       </section>
-      <section className="card stack">
-        <h2>{t('Work PC (no installation)')}</h2>
-        <p className="small">{t('Your work PC only needs a browser. On this PC run:')} <code>tailscale funnel --bg {port}</code></p>
-        <p className="small muted">{t('This gives a private https address on the internet that only reaches this app. Sign-in needs your password plus your YubiKey or authenticator code. Turn it off any time with: tailscale funnel reset')}</p>
-        <p className="small muted">{t('Alternative: Cloudflare Tunnel (cloudflared) with Cloudflare Access in front for an extra login.')}</p>
-      </section>
+      {pairing && <Modal title={t('Connect {name}', { name })} onClose={() => { setPairing(null); reload(); }}>
+        <div className="row" style={{ alignItems: 'flex-start', gap: 20 }}>
+          <img src={pairing.qr} alt="QR code" className="qr" />
+          <div className="stack grow" style={{ minWidth: 220 }}>
+            <div className="install-steps small">
+              <div><b>1.</b> {t('On your phone, scan this QR code with the camera (or open {url} on the work PC).', { url: pairing.link.split('/#')[0] })}</div>
+              <div><b>2.</b> {t('iPhone: tap Share, then Add to Home Screen, and open the app from there. Android: tap Install.')}</div>
+              <div><b>3.</b> {t('Enter this code:')}</div>
+            </div>
+            <div className="recovery" style={{ fontSize: '1.5rem' }}>{pairing.code}</div>
+            <div className="xs faint">{t('The code works once and expires in 15 minutes.')}</div>
+          </div>
+        </div>
+      </Modal>}
     </div>
   );
 }
@@ -168,16 +177,17 @@ function Security() {
   const [err, setErr] = useState('');
   const run = async fn => { setErr(''); try { await fn(); } catch (e) { setErr(e.message); } };
   return (
-    <div className="grid dash">
+    <div className="grid auto">
       <section className="card stack">
         <h2>{t('Security key (YubiKey)')}</h2>
-        <p className="small muted">{t('Register your key on each address you sign in from (for example the phone/work PC https address). The desktop window on this PC does not ask for it.')}</p>
+        <p className="small muted">{t('Use your YubiKey as a second step when unlocking your journal.')}</p>
+        <label className="check"><Switch checked={tfa?.onThisPC} onChange={on => run(async () => { await api.put('/api/2fa/this-pc', { on }); reload(); toast(on ? t('Security key now required to unlock') : t('Password alone unlocks this PC')); })} /> {t('Require it when unlocking on this PC')}</label>
         <ul className="list">{(keys?.keys || []).map(k => <li key={k.id} className="row" style={{ justifyContent: 'space-between' }}>
           <span>🔑 <b>{k.name}</b> <span className="small muted">{k.rpID}{k.lastUsed ? ' · ' + t('last used {d}', { d: new Date(k.lastUsed).toLocaleDateString() }) : ''}</span></span>
-          <button className="btn small danger" onClick={() => run(async () => { await api.del('/api/webauthn/keys/' + encodeURIComponent(k.id)); reloadKeys(); reload(); })}>{t('Remove')}</button></li>)}</ul>
+          <button className="btn sm danger" onClick={() => run(async () => { await api.del('/api/webauthn/keys/' + encodeURIComponent(k.id)); reloadKeys(); reload(); })}>{t('Remove')}</button></li>)}</ul>
         <div className="row"><input type="text" value={keyName} onChange={e => setKeyName(e.target.value)} style={{ flex: 1 }} />
-          <button className="btn primary" disabled={!window.isSecureContext || /^[\d.]+$/.test(location.hostname)} onClick={() => run(async () => { await registerSecurityKey(keyName); toast(t('Security key added')); reloadKeys(); reload(); })}>{t('Add key for {host}', { host: keys?.rpID || '' })}</button></div>
-        {(!window.isSecureContext || /^[\d.]+$/.test(location.hostname)) && <div className="small muted">{t('To add your key, open Personal Log from the https address you use on your phone or work PC.')}</div>}
+          <button className="btn primary" disabled={!window.isSecureContext || /^[\d.]+$/.test(location.hostname)} onClick={() => run(async () => { await registerSecurityKey(keyName); toast(t('Security key added')); reloadKeys(); reload(); })}>{t('Add security key')}</button></div>
+        {(!window.isSecureContext || /^[\d.]+$/.test(location.hostname)) && <div className="small muted">{t('Restart Personal Log to add a key (the window must open on localhost).')}</div>}
       </section>
       <section className="card stack">
         <h2>{t('Authenticator code')}</h2>
@@ -222,7 +232,7 @@ function DataSection() {
     toast(t('Imported {n} items', { n: r.imported })); changed();
   };
   return (
-    <div className="grid dash">
+    <div className="grid auto">
       <section className="card stack">
         <h2>{t('Export your data')}</h2>
         <p className="small muted">{t('Your data is yours. Export everything at any time in open formats.')}</p>
@@ -237,7 +247,7 @@ function DataSection() {
       </section>
       <section className="card stack">
         <h2>{t('Backups')}</h2>
-        <label className="row small"><input type="checkbox" checked={!!s?.backupEnabled} onChange={async e => { await api.put('/api/settings', { backupEnabled: e.target.checked }); reload(); }} /> {t('Back up automatically once a day (keeps the last 30)')}</label>
+        <label className="check"><input type="checkbox" checked={!!s?.backupEnabled} onChange={async e => { await api.put('/api/settings', { backupEnabled: e.target.checked }); reload(); }} /> {t('Back up automatically once a day (keeps the last 30)')}</label>
         <div className="field"><label>{t('Backup folder (e.g. a USB drive or your OneDrive folder)')}</label>
           <div className="row"><input type="text" value={dir ?? s?.backupDir ?? ''} onChange={e => setDir(e.target.value)} style={{ flex: 1 }} />
             <button className="btn" onClick={async () => { await api.put('/api/settings', { backupDir: dir ?? s.backupDir }); setDir(null); reload(); toast(t('Saved')); }}>{t('Save')}</button></div></div>

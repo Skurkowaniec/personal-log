@@ -3,54 +3,51 @@
 ## 1. Home PC
 
 1. Install Personal Log and start it. Choose **This is my home PC** and keep the default data folder (Documents\PersonalLog) or pick another.
-2. Follow the wizard. **Print your recovery key** and keep it safe: without your password or this key the journal cannot be opened by anyone.
-3. Settings → Backups: point the backup folder at a USB drive or your OneDrive folder. Backups stay encrypted.
+2. Follow the wizard. **Print your recovery key** and keep it safe: without your password or this key nobody can open the journal.
+3. Settings → Backups and export: point the backup folder at a USB drive or your OneDrive folder. Backups stay encrypted.
 
-## 2. Security key (YubiKey)
+## 2. Phone and work PC (companion app)
 
-Remote sign-in (phone, work PC) asks for your password plus a second step. The desktop window on the home PC does not.
+No network setup. Devices reach the home PC through an end-to-end encrypted relay; the relay only ever stores scrambled data.
 
-1. Finish step 3 or 4 below first, so you have your https address.
-2. Open that https address in a browser, sign in, go to **Settings → Security → Security key**, and touch your YubiKey when asked.
-3. Optional backup: **Set up authenticator** and scan the QR code with Yubico Authenticator (stores the code on the YubiKey) or any authenticator app.
+1. On the home PC: **Settings → Phone and work PC**, turn on **Companion app**.
+2. Type a name (e.g. "My iPhone") and click **Connect a device**. A QR code and a 10-character code appear.
+3. **iPhone:** scan the QR code with the Camera, open the link in Safari, tap **Share → Add to Home Screen**, open **Personal Log** from the Home Screen and type the code.
+   **Android:** scan, then tap **Install** (or menu → Add to Home screen) and enter the code.
+   **Work PC:** open the address shown under the QR code in any browser and type the code. Nothing to install.
+4. The code works once and expires after 15 minutes; make a new one if needed.
 
-Security keys are tied to the address they were added on, so add your key once per address you use.
+What the companion can do: write entries, check in with GPS ("I'm here"), and browse the last 60 days and upcoming appointments while online.
+Written offline? It waits on the device (encrypted) and is sent automatically. The home PC collects it whenever Personal Log is running.
+Disconnect a lost phone in Settings → Phone and work PC.
 
-## 3. Phone (companion app)
+## 3. Security key (YubiKey)
 
-1. Install [Tailscale](https://tailscale.com/download) on the home PC and your phone, signed in to the same account.
-2. On the home PC, open PowerShell and run: `tailscale serve --bg 4321`
-3. It prints an address like `https://homepc.tailXXXX.ts.net`. Open it on your phone, sign in, and choose **Add to Home Screen** (iPhone: Share → Add to Home Screen).
+Settings → Security → **Add security key**, touch the key. Then switch on **Require it when unlocking on this PC** so the journal needs your password and your YubiKey.
+Optional backup: **Set up authenticator** (works with Yubico Authenticator, Google/Microsoft Authenticator).
 
-The phone app can write entries and check in with GPS. Offline, they wait on the phone and are sent automatically when the home PC is reachable. Nothing else is stored on the phone.
-
-## 4. Work PC (no installation allowed)
-
-The work PC only needs a browser. On the home PC run:
-
-```
-tailscale funnel --bg 4321
-```
-
-This publishes the same https address on the internet (only this app, nothing else on your PC). Sign-in requires your password **and** your YubiKey or authenticator code, with 10 attempts per 10 minutes. Turn it off any time with `tailscale funnel reset`.
-
-The home PC must be on (or set to wake on LAN) for remote access.
-
-## 5. Gmail calendar
+## 4. Gmail calendar
 
 Google Calendar on a computer → ⚙ Settings → choose your calendar under "Settings for my calendars" → **Integrate calendar** → copy **Secret address in iCal format**.
 In Personal Log: Settings → Calendars → Add a calendar → paste the link. It refreshes every 15 minutes (read-only).
+Any other calendar: import its .ics file (Settings → Calendars → Import .ics file).
 
-Other calendars: any .ics file can be imported (Settings → Calendars → Import .ics file), and Outlook/iCloud publish links work the same way.
-
-## 6. Mailboxes
+## 5. Mailboxes
 
 Personal Log reads only the date, sender, recipients and subject. It never sends, moves or deletes mail.
 
 **Gmail:** turn on 2-Step Verification in your Google account, then create an App password at https://myaccount.google.com/apppasswords. Settings → Email → Gmail → your address + the app password.
 
-**Interia.pl:** in Interia Poczta settings make sure access for mail programs (IMAP) is enabled. Settings → Email → Interia.pl → full address + password. Server: poczta.interia.pl, port 993, SSL.
+**Interia.pl:** in Interia Poczta settings make sure access for mail programs (IMAP) is enabled. Settings → Email → Interia.pl → full address + password (server poczta.interia.pl, port 993, SSL).
 
-## Note on "Let my phone and work PC connect"
+---
 
-Tailscale serve/funnel reach the app on the home PC itself, so this switch is **not** needed for them. Turn it on only if you want to open the app by IP address on your home Wi-Fi (plain http, so no security keys or phone app install there).
+## For the owner: deploying the relay (one time)
+
+The relay is a Cloudflare Worker in `relay/` that also serves the companion app (`companion/`). Free plan is enough.
+
+1. Create a free account at https://dash.cloudflare.com/sign-up and open **Workers & Pages** once so Cloudflare assigns your `*.workers.dev` subdomain.
+2. Create an API token: https://dash.cloudflare.com/profile/api-tokens → **Create Token** → template **Edit Cloudflare Workers** → Continue → Create. Copy it.
+3. Copy your **Account ID** (Workers & Pages overview, right side).
+4. In GitHub: repository → Settings → Secrets and variables → Actions → **New repository secret**: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+5. Run the **Deploy companion relay (Cloudflare)** workflow (Actions tab). Put the printed URL into `relayUrl` in `package.json` and rebuild the desktop app.

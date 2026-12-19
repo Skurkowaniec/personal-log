@@ -1,0 +1,18 @@
+.c-shell { max-width: 720px; margin: 0 auto; padding: calc(14px + env(safe-area-inset-top)) 16px 120px; }
+.c-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.c-status { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--text-2); background: var(--surface); border: 1px solid var(--line); padding: 4px 10px; border-radius: 999px; }
+.c-status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.c-status .dot.off { background: var(--text-3); }
+.c-tabs { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  background: color-mix(in oklab, var(--surface) 85%, transparent); backdrop-filter: saturate(180%) blur(16px); border-top: 1px solid var(--line); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
+.c-tabs button { display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: none; color: var(--text-3); font-size: .68rem; font-weight: 550; padding: 4px; cursor: pointer; }
+.c-tabs button.active { color: var(--accent-text); }
+.c-tabs .add { width: 50px; height: 50px; margin: -20px auto 0; border-radius: 17px; background: var(--accent); color: #fff; display: grid; place-items: center; box-shadow: 0 8px 22px -6px color-mix(in oklab, var(--accent) 70%, transparent); }
+.c-big-btn { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; box-shadow: var(--shadow); }
+.c-big-btn .ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); flex: none; }
+.code-input { font: 600 1.4rem ui-monospace, 'SF Mono', Consolas, monospace; letter-spacing: .18em; text-align: center; text-transform: uppercase; height: 56px !important; }
+.install-step { display: flex; gap: 12px; align-items: center; padding: 10px 0; }
+.install-step .n { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); display: grid; place-items: center; font-weight: 650; font-size: .85rem; flex: none; }
+.sending { font-size: .72rem; color: var(--warn); font-weight: 600; }
+video.scan { width: 100%; border-radius: 16px; background: #000; aspect-ratio: 1; object-fit: cover; }
+@media (min-width: 781px) { .c-tabs { max-width: 720px; margin: 0 auto; border: 1px solid var(--line); border-bottom: none; border-radius: 18px 18px 0 0; } }

@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Home, NotebookPen, CalendarDays, MapPin, Search as SearchIcon, Settings as SettingsIcon, Plus, LogOut, BookOpen } from 'lucide-react';
 import { api, flushOutbox, outboxCount } from './api.js';
 import { AppCtx } from './context.js';
 import { useRoute, go } from './router.js';
 import { t, useLang, setLanguage } from './i18n.js';
+import { applyTheme } from './theme.js';
 import Setup from './pages/Setup.jsx';
 import Login from './pages/Login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -14,12 +16,11 @@ import Settings from './pages/Settings.jsx';
 import QuickAdd from './components/QuickAdd.jsx';
 
 const NAV = [
-  { path: '/', label: 'Journal', ico: '🏠', module: null },
-  { path: '/entries', label: 'Entries', ico: '📝', module: null },
-  { path: '/calendar', label: 'Calendar', ico: '📅', module: 'calendar' },
-  { path: '/locations', label: 'Places', ico: '📍', module: 'locations' },
-  { path: '/search', label: 'Search', ico: '🔎', module: null },
-  { path: '/settings', label: 'Settings', ico: '⚙️', module: null },
+  { path: '/', label: 'Today', icon: Home, module: null },
+  { path: '/entries', label: 'Journal', icon: NotebookPen, module: null },
+  { path: '/calendar', label: 'Calendar', icon: CalendarDays, module: 'calendar' },
+  { path: '/locations', label: 'Places', icon: MapPin, module: 'locations' },
+  { path: '/search', label: 'Search', icon: SearchIcon, module: null },
 ];
 
 export default function App() {
@@ -46,79 +47,71 @@ export default function App() {
     window.addEventListener('online', refresh);
     return () => { window.removeEventListener('pl-auth', onAuth); window.removeEventListener('pl-outbox', onOutbox); window.removeEventListener('online', refresh); };
   }, [refresh]);
-  // Send anything written offline as soon as we're signed in and online.
   useEffect(() => {
     if (!status?.authed) return;
-    const tryFlush = () => flushOutbox().then(n => { if (n) toast(t('{n} offline item(s) sent home', { n })); }).catch(() => {});
+    const tryFlush = () => flushOutbox().then(n => { if (n) toast(t('{n} offline item(s) saved', { n })); }).catch(() => {});
     tryFlush();
     const id = setInterval(tryFlush, 30000);
     return () => clearInterval(id);
   }, [status?.authed, toast]);
-  // PWA shortcuts: /?quick=entry or /?quick=checkin
   useEffect(() => {
-    const q = new URLSearchParams(location.search).get('quick');
-    if (q) { setQuick(q); history.replaceState(null, '', '/' + location.hash); }
+    const k = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); go('/search'); } };
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, []);
 
   const profile = status?.profile || {};
-  useEffect(() => {
-    document.documentElement.dataset.theme = profile.theme === 'dark' ? 'dark' : profile.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    if (profile.accent) document.documentElement.style.setProperty('--accent', profile.accent);
-    if (profile.language) setLanguage(profile.language);
-  }, [profile.theme, profile.accent, profile.language]);
+  useEffect(() => { if (status?.profile) applyTheme(profile.theme || 'system', profile.accent); }, [status?.profile, profile.theme, profile.accent]);
+  useEffect(() => { if (profile.language) setLanguage(profile.language); }, [profile.language]);
 
-  if (!status) return <div className="center-screen muted">{t('Loading…')}</div>;
-
-  if (status.offline && !status.authed) {
-    // Phone with no connection: only allow writing new entries into the outbox.
-    return (
-      <div className="center-screen"><div className="card auth-card stack">
-        <h2>{t('Your home PC is not reachable')}</h2>
-        <p className="muted">{t('You can still write a new entry or check in. It is kept on this device only until it has been sent home.')}</p>
-        {pending > 0 && <p className="pill">{t('{n} waiting to be sent', { n: pending })}</p>}
-        <div className="row"><button className="btn primary" onClick={() => setQuick('entry')}>{t('New entry')}</button><button className="btn" onClick={() => setQuick('checkin')}>{t("I'm here")}</button><button className="btn" onClick={refresh}>{t('Try again')}</button></div>
-        {quick && <QuickAdd kind={quick} offline onClose={() => setQuick(null)} toast={toast} />}
-        {toastMsg && <div className="toast">{toastMsg}</div>}
-      </div></div>
-    );
-  }
+  if (!status) return <div className="auth muted">{t('Loading…')}</div>;
+  if (status.offline && !status.authed) return <div className="auth"><div className="auth-card stack"><h2>{t('Cannot reach Personal Log')}</h2><p className="muted">{t('Check that the app is running on your home PC.')}</p><button className="btn primary" onClick={refresh}>{t('Try again')}</button></div></div>;
   if (!status.setup) return <Setup onDone={refresh} />;
   if (!status.authed) return <Login status={status} onDone={refresh} />;
 
   const modules = profile.modules || {};
   const nav = NAV.filter(n => !n.module || modules[n.module] !== false);
   const active = p => (p === '/' ? route.path === '/' : route.path.startsWith(p));
-  let page;
   const [section] = route.parts;
-  if (!section) page = <Dashboard route={route} />;
-  else if (section === 'entries') page = <Journal route={route} />;
-  else if (section === 'calendar') page = <CalendarPage route={route} />;
-  else if (section === 'locations') page = <Locations route={route} />;
-  else if (section === 'search') page = <Search route={route} />;
-  else if (section === 'settings') page = <Settings route={route} />;
-  else page = <Dashboard />;
+  const page = !section ? <Dashboard route={route} />
+    : section === 'entries' ? <Journal route={route} />
+    : section === 'calendar' ? <CalendarPage route={route} />
+    : section === 'locations' ? <Locations route={route} />
+    : section === 'search' ? <Search route={route} />
+    : section === 'settings' ? <Settings route={route} />
+    : <Dashboard route={route} />;
+  const initials = (profile.name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
 
   return (
     <AppCtx.Provider value={{ status, profile, refresh, toast, openQuick: setQuick }}>
       <div className="layout">
         <aside className="sidebar">
-          <div className="brand"><span className="dot" /> {profile.appName || 'Personal Log'}</div>
-          <nav className="nav stack" style={{ gap: 2 }}>
-            {nav.map(n => <a key={n.path} href={'#' + n.path} className={active(n.path) ? 'active' : ''}><span>{n.ico}</span>{t(n.label)}</a>)}
+          <div className="brand"><span className="logo"><BookOpen className="ico-sm" /></span>{profile.appName || 'Personal Log'}</div>
+          <button className="btn primary" style={{ marginBottom: 10 }} onClick={() => setQuick('entry')}><Plus className="ico-sm" />{t('New entry')}</button>
+          <div className="side-search" onClick={() => go('/search')}><SearchIcon className="ico-sm" />{t('Search')}<kbd>Ctrl K</kbd></div>
+          <nav className="nav">
+            {nav.filter(n => n.path !== '/search').map(n => <a key={n.path} href={'#' + n.path} className={active(n.path) ? 'active' : ''}><n.icon className="ico" />{t(n.label)}</a>)}
           </nav>
           <div className="spacer" />
-          {pending > 0 && <div className="pill" title={t('Written offline, waiting to be sent')}>{t('{n} waiting to be sent', { n: pending })}</div>}
-          <button className="btn small" onClick={async () => { await api.post('/api/logout'); refresh(); }}>{t('Sign out')}</button>
+          {pending > 0 && <div className="pill" style={{ alignSelf: 'flex-start', margin: '0 8px 8px' }}>{t('{n} waiting to be saved', { n: pending })}</div>}
+          <nav className="nav"><a href="#/settings" className={active('/settings') ? 'active' : ''}><SettingsIcon className="ico" />{t('Settings')}</a></nav>
+          <div className="side-foot">
+            <span className="avatar">{initials}</span>
+            <div className="grow"><div className="title small truncate">{profile.name || t('My journal')}</div><div className="xs faint">{t('Encrypted on this PC')}</div></div>
+            <button className="btn ghost icon sm" title={t('Sign out')} onClick={async () => { await api.post('/api/logout'); refresh(); }}><LogOut className="ico-sm" /></button>
+          </div>
         </aside>
         <main className="main">
-          {offline && <div className="banner">{t('Cannot reach your home PC. New entries will be sent when it is back.')}</div>}
-          {page}
+          <div className="page">
+            {offline && <div className="banner">{t('Cannot reach the app right now. New entries will be saved when it is back.')}</div>}
+            {page}
+          </div>
         </main>
       </div>
-      <button className="fab" aria-label={t('Add')} onClick={() => setQuick('menu')}>+</button>
       <nav className="bottom-nav">
-        {nav.filter(n => n.path !== '/settings' || true).slice(0, 5).map(n => <a key={n.path} href={'#' + n.path} className={active(n.path) ? 'active' : ''}><span className="ico">{n.ico}</span>{t(n.label)}</a>)}
-        <a href="#/settings" className={active('/settings') ? 'active' : ''}><span className="ico">⚙️</span>{t('Settings')}</a>
+        {nav.slice(0, 2).map(n => <a key={n.path} href={'#' + n.path} className={active(n.path) ? 'active' : ''}><n.icon className="ico" />{t(n.label)}</a>)}
+        <button aria-label={t('Add')} onClick={() => setQuick('menu')}><span className="add"><Plus className="ico" /></span></button>
+        {nav.slice(2, 3).map(n => <a key={n.path} href={'#' + n.path} className={active(n.path) ? 'active' : ''}><n.icon className="ico" />{t(n.label)}</a>)}
+        <a href="#/settings" className={active('/settings') ? 'active' : ''}><SettingsIcon className="ico" />{t('Settings')}</a>
       </nav>
       {quick && <QuickAdd kind={quick} onClose={() => setQuick(null)} toast={toast} />}
       {toastMsg && <div className="toast">{toastMsg}</div>}

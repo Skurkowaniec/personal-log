@@ -1,7 +1,7 @@
+import { Flag } from './ui.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { t } from '../i18n.js';
-import { flag } from '../dates.js';
 
 // Type-ahead over the offline world city list. "Paris, us" narrows by region or country.
 export default function PlacePicker({ onPick, autoFocus, placeholder }) {
@@ -28,14 +28,14 @@ export default function PlacePicker({ onPick, autoFocus, placeholder }) {
         <div className="suggest">
           {items.map((p, i) => (
             <button key={i} type="button" className={i === hl ? 'hl' : ''} onMouseEnter={() => setHl(i)} onClick={() => pick(p)}>
-              {flag(p.cc)} <b>{p.name}</b> <span className="muted small">{[p.region, p.country].filter(Boolean).join(', ')}</span>
+              <Flag cc={p.cc} /> <b>{p.name}</b> <span className="muted small">{[p.region, p.country].filter(Boolean).join(', ')}</span>
             </button>
           ))}
         </div>
       )}
       {q.trim().length >= 2 && items.length === 0 && (
         <div className="small muted" style={{ marginTop: 4 }}>
-          {t('Not in the list?')} <button type="button" className="btn link small" onClick={() => pick({ name: q.trim(), region: '', country: '', cc: '' })}>{t('Use "{q}" as typed', { q: q.trim() })}</button>
+          {t('Not in the list?')} <button type="button" className="btn link smallall" onClick={() => pick({ name: q.trim(), region: '', country: '', cc: '' })}>{t('Use "{q}" as typed', { q: q.trim() })}</button>
         </div>
       )}
     </div>

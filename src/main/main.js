@@ -27,7 +27,7 @@ async function startHome(config) {
     app.quit(); return null;
   }
   // Only this window gets the local secret, so it can skip the second sign-in step.
-  const origin = `http://127.0.0.1:${server.port}`;
+  const origin = `http://localhost:${server.port}`; // 'localhost' (not an IP) so security keys (WebAuthn) work here
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: [origin + '/*'] }, (details, cb) => {
     details.requestHeaders['X-PL-Local'] = localSecret; cb({ requestHeaders: details.requestHeaders });
   });

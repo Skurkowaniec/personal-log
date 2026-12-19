@@ -13,6 +13,7 @@ const calendar = require('./calendar');
 const backup = require('./backup');
 const totp = require('./totp');
 const email = require('./email');
+const { createRelay } = require('./relay');
 const QRCode = require('qrcode');
 const wa = require('@simplewebauthn/server');
 
@@ -48,9 +49,11 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     db = open(dbFile, key);
     master = key;
     startTimers();
+    relay.start();
   }
   function lock() {
     stopTimers();
+    relay.stop();
     if (db) { try { db.close(); } catch {} }
     db = null; master = null; sessions.clear();
   }
@@ -155,6 +158,32 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     return { ok: true };
   }
 
+  // ---------- companion relay ----------
+  const relay = createRelay({
+    getConfig: () => (db ? kvGet('relay', null) : null),
+    setConfig: c => db && (c ? kvSet('relay', c) : db.prepare("DELETE FROM kv WHERE key = 'relay'").run()),
+    applyMessage: (msg, device) => {
+      const src = 'phone';
+      if (msg.kind === 'entry') { const r = cleanEntry({ ...msg.item, source: msg.item.source || src }); if (r.day) upsert('entries', r, msg.item.updated_at); }
+      else if (msg.kind === 'location') { const r = cleanLocation({ ...msg.item, source: msg.item.source || src }); if (r.day && r.name) upsert('locations', r, msg.item.updated_at); }
+    },
+    buildSnapshot: () => buildSnapshot(),
+    log: (...a) => console.error(...a),
+  });
+  function buildSnapshot() {
+    const since = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+    const until = new Date(Date.now() + 15 * 864e5).toISOString().slice(0, 10);
+    const p = kvGet('profile', DEFAULT_PROFILE);
+    return {
+      v: 1, generatedAt: now(),
+      profile: { name: p.name, appName: p.appName, theme: p.theme, accent: p.accent, weekStart: p.weekStart, homeCountry: p.homeCountry },
+      entries: db.prepare('SELECT id, day, title, body, mood, tags, source, updated_at FROM entries WHERE deleted = 0 AND day >= ? ORDER BY day DESC, created_at DESC LIMIT 300').all(since).map(outEntry),
+      locations: db.prepare('SELECT id, day, name, region, country, cc, arrived, departed, note FROM locations WHERE deleted = 0 AND day >= ? ORDER BY day DESC, coalesce(arrived, created_at) LIMIT 600').all(since),
+      events: db.prepare(`SELECT e.id, e.title, e.start, e.end, e.all_day, e.location, c.name AS calendar_name, c.color FROM events e JOIN calendars c ON c.id = e.calendar_id
+        WHERE c.enabled = 1 AND substr(e.start, 1, 10) BETWEEN ? AND ? ORDER BY e.start LIMIT 600`).all(new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), until),
+    };
+  }
+
   // ---------- app ----------
   const app = express();
   app.disable('x-powered-by');
@@ -201,7 +230,8 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     if (!key) { failAttempt(req); return err(res, 401, 'Wrong password'); }
     const secret = vault.getTotp(key);
     const keys = keysFor(rpOf(req).rpID);
-    if ((secret || keys.length) && !isLocalWindow(req)) {
+    const localStrict = !!vault.read().secondFactorOnThisPC;
+    if ((secret || keys.length) && (!isLocalWindow(req) || localStrict)) {
       const methods = [...(keys.length ? ['key'] : []), ...(secret ? ['totp'] : [])];
       const { assertion, code } = req.body || {};
       if (assertion && keys.length) {
@@ -511,6 +541,21 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     });
   });
 
+  app.get('/api/stats/summary', (req, res) => {
+    const todayStr = isDay(req.query.today) ? req.query.today : new Date().toISOString().slice(0, 10);
+    const year = todayStr.slice(0, 4);
+    const days = new Set(db.prepare("SELECT DISTINCT day FROM entries WHERE deleted = 0 AND day >= date(?, '-400 days')").all(todayStr).map(r => r.day));
+    let streak = 0; const d = new Date(todayStr + 'T12:00:00Z');
+    if (!days.has(todayStr)) d.setUTCDate(d.getUTCDate() - 1); // streak still alive if yesterday was written
+    while (days.has(d.toISOString().slice(0, 10))) { streak++; d.setUTCDate(d.getUTCDate() - 1); }
+    res.json({
+      streak,
+      entriesYear: db.prepare("SELECT count(*) n FROM entries WHERE deleted = 0 AND substr(day, 1, 4) = ?").get(year).n,
+      countriesYear: db.prepare("SELECT count(DISTINCT cc) n FROM locations WHERE deleted = 0 AND cc <> '' AND substr(day, 1, 4) = ?").get(year).n,
+      placesYear: db.prepare("SELECT count(DISTINCT name || cc) n FROM locations WHERE deleted = 0 AND substr(day, 1, 4) = ?").get(year).n,
+    });
+  });
+
   // ----- phone / work PC sync -----
   // The phone stores entries made offline and pushes them here when it can.
   app.post('/api/sync/push', (req, res) => {
@@ -632,7 +677,12 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     if (!vault.unlockWithPassword(String(req.body?.password || ''))) return err(res, 401, 'Password is wrong');
     res.json({ recoveryKey: vault.newRecovery(master) });
   });
-  app.get('/api/2fa', (req, res) => res.json({ enabled: vault.hasTotp(), keys: vault.keys().length }));
+  app.get('/api/2fa', (req, res) => res.json({ enabled: vault.hasTotp(), keys: vault.keys().length, onThisPC: !!vault.read().secondFactorOnThisPC }));
+  app.put('/api/2fa/this-pc', (req, res) => {
+    const on = !!req.body?.on;
+    if (on && !vault.hasTotp() && !keysFor(rpOf(req).rpID).length) return err(res, 400, 'Add a security key or authenticator first');
+    const v = vault.read(); v.secondFactorOnThisPC = on; vault.write(v); res.json({ ok: true });
+  });
   app.post('/api/2fa/setup', async (req, res) => {
     const secret = totp.newSecret();
     pendingTotp = secret;
@@ -678,6 +728,17 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     for (const t of [...sessions.keys()]) if (t !== keep) sessions.delete(t);
     res.json({ ok: true });
   });
+  app.get('/api/companion', async (req, res) => res.json({ ...relay.status(), devices: relay.status().enabled ? await relay.devices() : [] }));
+  app.post('/api/companion/enable', async (req, res) => {
+    try { res.json(await relay.enable(req.body?.url)); } catch (e) { err(res, 502, 'Could not reach the relay: ' + e.message); }
+  });
+  app.post('/api/companion/disable', async (req, res) => { await relay.disable(); res.json({ ok: true }); });
+  app.post('/api/companion/pair', async (req, res) => {
+    try { res.json(await relay.pair(String(req.body?.name || 'My phone').slice(0, 60))); } catch (e) { err(res, 502, e.message); }
+  });
+  app.delete('/api/companion/devices/:id', async (req, res) => { await relay.removeDevice(req.params.id); res.json({ ok: true }); });
+  app.post('/api/companion/sync', async (req, res) => { const n = await relay.poll(); await relay.publish(true).catch(() => {}); res.json({ received: n, ...relay.status() }); });
+
   app.get('/api/network', (req, res) => {
     const addrs = [];
     for (const [name, list] of Object.entries(os.networkInterfaces())) {
@@ -709,7 +770,7 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
   }
 
   return {
-    app, listen, lock,
+    app, listen, lock, relay,
     get port() { return settings.port; },
     async close() { lock(); if (httpServer) { const h = httpServer; await new Promise(r => { h.close(() => r()); h.closeAllConnections(); }); } },
   };

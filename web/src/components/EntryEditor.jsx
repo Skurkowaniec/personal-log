@@ -30,7 +30,7 @@ export default function EntryEditor({ initial, day, onClose, onSaved }) {
       </div>
       <div className="field"><label>{t('What I did')}</label><textarea value={e.body} autoFocus onChange={x => set('body', x.target.value)} placeholder={t('Write freely…')} /></div>
       <div className="field"><label>{t('Mood')}</label>
-        <div className="row">{MOODS.map(m => <button key={m} type="button" className="btn small" style={{ fontSize: '1.2rem', borderColor: e.mood === m ? 'var(--accent)' : undefined, background: e.mood === m ? 'var(--accent-soft)' : undefined }} onClick={() => set('mood', e.mood === m ? null : m)}>{m}</button>)}</div>
+        <div className="row">{MOODS.map(m => <button key={m} type="button" className={'mood-btn' + (e.mood === m ? ' on' : '')} onClick={() => set('mood', e.mood === m ? null : m)}>{m}</button>)}</div>
       </div>
       <div className="field"><label>{t('Tags (comma separated)')}</label><input type="text" value={e.tagsText} onChange={x => set('tagsText', x.target.value)} placeholder={t('work, family, travel')} /></div>
       {msg && <div className="small muted">{msg}</div>}

@@ -6,3 +6,5 @@ release/
 *.db-shm
 data/
 .env
+companion/dist/
+.wrangler/

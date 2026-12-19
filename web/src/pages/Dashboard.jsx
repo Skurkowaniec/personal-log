@@ -1,36 +1,53 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, MapPin, CalendarClock, Mail, History, Sparkles, Plus, Navigation, ArrowUpRight, ArrowDownLeft, Flame, Globe2, NotebookPen } from 'lucide-react';
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { useApp } from '../context.js';
 import { useData, changed } from '../useData.js';
-import { today, fmtDay, dayRangeIso, timeOf, flag, addDays } from '../dates.js';
-import EntryEditor from '../components/EntryEditor.jsx';
+import { today, fmtDay, dayRangeIso, timeOf, addDays } from '../dates.js';
+import { Card, Flag, Empty } from '../components/ui.jsx';
+import EntryEditor, { MOODS } from '../components/EntryEditor.jsx';
 import LocationForm from '../components/LocationForm.jsx';
 import EventForm from '../components/EventForm.jsx';
 
-// Personal Journal: the central dashboard for one day (today by default).
+function greeting(name) {
+  const h = new Date().getHours();
+  const part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  return name ? t(part + ', {name}', { name }) : t(part);
+}
+
 export default function Dashboard({ route }) {
   const { profile, openQuick } = useApp();
   const [day, setDay] = useState(route?.query?.day || today());
-  React.useEffect(() => { if (route?.query?.day) setDay(route.query.day); }, [route?.query?.day]);
-  const [quickText, setQuickText] = useState('');
+  useEffect(() => { if (route?.query?.day) setDay(route.query.day); }, [route?.query?.day]);
+  const [text, setText] = useState('');
+  const [mood, setMood] = useState(null);
   const [edit, setEdit] = useState(null);
+  const [showAllMail, setShowAllMail] = useState(false);
   const modules = profile.modules || {};
 
   const { data } = useData(async () => {
     const r = dayRangeIso(day, day);
-    const [entries, locations, events, recent, onThisDay, emails] = await Promise.all([
+    const [entries, locations, events, recent, onThisDay, emails, summary] = await Promise.all([
       api.get('/api/entries?day=' + day),
       modules.locations !== false ? api.get('/api/locations?day=' + day) : [],
       modules.calendar !== false ? api.get(`/api/events?from=${r.from}&to=${r.to}&fromDay=${r.fromDay}&toDay=${r.toDay}`) : [],
       api.get('/api/entries?limit=6'),
       api.get(`/api/onthisday?md=${day.slice(5)}&year=${day.slice(0, 4)}`),
       modules.email !== false ? api.get('/api/emails?day=' + day) : [],
+      api.get('/api/stats/summary?today=' + today()),
     ]);
-    return { entries, locations, events, recent, onThisDay, emails };
+    return { entries, locations, events, recent, onThisDay, emails, summary };
   }, [day, modules.locations, modules.calendar, modules.email]);
-  const [showAllMail, setShowAllMail] = useState(false);
-  const addMailToEntry = async m => {
+
+  const save = async () => {
+    if (!text.trim()) return;
+    const existing = data?.entries?.[0];
+    if (existing) await api.put('/api/entries/' + existing.id, { body: (existing.body ? existing.body + '\n\n' : '') + text.trim(), mood: mood || existing.mood });
+    else await api.post('/api/entries', { day, title: '', body: text.trim(), mood });
+    setText(''); setMood(null); changed();
+  };
+  const addMail = async m => {
     const line = `✉ ${m.direction === 'out' ? t('To') + ' ' + (m.recipients.split(',')[0] || '') : t('From') + ' ' + (m.from_name || m.from_addr)}: ${m.subject}`;
     const existing = data?.entries?.[0];
     if (existing) await api.put('/api/entries/' + existing.id, { body: (existing.body ? existing.body + '\n' : '') + line });
@@ -38,105 +55,100 @@ export default function Dashboard({ route }) {
     changed();
   };
 
-  const saveQuick = async () => {
-    if (!quickText.trim()) return;
-    const existing = data?.entries?.[0];
-    if (existing) await api.put('/api/entries/' + existing.id, { body: (existing.body ? existing.body + '\n\n' : '') + quickText.trim() });
-    else await api.post('/api/entries', { day, title: '', body: quickText.trim() });
-    setQuickText(''); changed();
-  };
-
   const isToday = day === today();
-  const hello = profile.name ? t('Hello, {name}', { name: profile.name }) : t('Hello');
+  const s = data?.summary;
   return (
     <div>
       <div className="page-head">
         <div>
-          <div className="muted small">{isToday ? hello : t('Looking back')}</div>
-          <h1>{fmtDay(day)}</h1>
+          <div className="eyebrow">{isToday ? greeting(profile.name) : t('Looking back')}</div>
+          <h1>{fmtDay(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
+          <div className="muted small" style={{ marginTop: 4 }}>{fmtDay(day, { year: 'numeric' })}{data?.locations?.length > 0 && ' · ' + data.locations.map(l => l.name).join(' → ')}</div>
         </div>
         <div className="row">
-          <button className="btn small" onClick={() => setDay(addDays(day, -1))}>‹</button>
+          <button className="btn icon" onClick={() => setDay(addDays(day, -1))} aria-label={t('Previous day')}><ChevronLeft className="ico" /></button>
           <input type="date" value={day} onChange={e => e.target.value && setDay(e.target.value)} style={{ width: 160 }} />
-          <button className="btn small" onClick={() => setDay(addDays(day, 1))}>›</button>
-          {!isToday && <button className="btn small" onClick={() => setDay(today())}>{t('Today')}</button>}
+          <button className="btn icon" onClick={() => setDay(addDays(day, 1))} aria-label={t('Next day')}><ChevronRight className="ico" /></button>
+          {!isToday && <button className="btn soft" onClick={() => setDay(today())}>{t('Today')}</button>}
         </div>
       </div>
-      <div className="grid dash">
-        <section className="card" style={{ gridColumn: '1 / -1' }}>
-          <h2>{t('What I did')} <span className="row"><button className="btn small" onClick={() => setEdit({ type: 'entry', day })}>{t('Full entry')}</button></span></h2>
-          <div className="row" style={{ alignItems: 'stretch' }}>
-            <textarea style={{ minHeight: 70, flex: 1 }} value={quickText} onChange={e => setQuickText(e.target.value)} placeholder={t('Jot something down… (Ctrl+Enter to save)')}
-              onKeyDown={e => (e.ctrlKey || e.metaKey) && e.key === 'Enter' && saveQuick()} />
-            <button className="btn primary" onClick={saveQuick} disabled={!quickText.trim()}>{t('Add')}</button>
-          </div>
-          {data?.entries?.length > 0 && <ul className="list" style={{ marginTop: 8 }}>
-            {data.entries.map(e => (
-              <li key={e.id} onClick={() => setEdit({ type: 'entry', item: e })} style={{ cursor: 'pointer' }}>
-                <div className="entry-title">{e.mood} {e.title || t('Entry')} {e.source !== 'desktop' && <span className="pill">{t(e.source)}</span>}</div>
-                <div className="entry-preview" style={{ WebkitLineClamp: 6 }}>{e.body}</div>
-              </li>))}
-          </ul>}
-        </section>
 
-        {modules.locations !== false && <section className="card">
-          <h2>{t('Where I was')} <button className="btn small" onClick={() => setEdit({ type: 'place', day })}>+ {t('Place')}</button></h2>
-          {!data?.locations?.length ? <div className="empty">{t('No places yet.')} <button className="btn link small" onClick={() => openQuick('checkin')}>{t("I'm here")}</button></div> : (
-            <div className="timeline">
-              {data.locations.map((l, i) => (
-                <React.Fragment key={l.id}>
-                  {i > 0 && <span className="arrow">→</span>}
-                  <button className="place-chip" style={{ cursor: 'pointer' }} onClick={() => setEdit({ type: 'place', item: l })} title={[l.region, l.country, l.note].filter(Boolean).join(' · ')}>
-                    {flag(l.cc)} <b>{l.name}</b>{l.arrived && <span className="muted small">{l.arrived}</span>}
-                  </button>
-                </React.Fragment>))}
-            </div>)}
-          {data?.locations?.length > 0 && <div className="small muted" style={{ marginTop: 10 }}>
-            {t('{n} places · {c} countries', { n: data.locations.length, c: new Set(data.locations.map(l => l.cc || l.country)).size })}</div>}
-        </section>}
+      {s && <div className="grid cols-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', marginBottom: 16 }}>
+        <div className="card stat-card"><div className="stat-label"><Flame className="ico-sm" />{t('Writing streak')}</div><div className="stat">{s.streak} <span className="small muted">{t(s.streak === 1 ? 'day' : 'days')}</span></div></div>
+        <div className="card stat-card"><div className="stat-label"><NotebookPen className="ico-sm" />{t('Entries this year')}</div><div className="stat">{s.entriesYear}</div></div>
+        <div className="card stat-card"><div className="stat-label"><Globe2 className="ico-sm" />{t('Countries this year')}</div><div className="stat">{s.countriesYear}</div></div>
+        <div className="card stat-card"><div className="stat-label"><MapPin className="ico-sm" />{t('Places this year')}</div><div className="stat">{s.placesYear}</div></div>
+      </div>}
 
-        {modules.calendar !== false && <section className="card">
-          <h2>{t('Appointments')} <button className="btn small" onClick={() => setEdit({ type: 'event', day })}>+ {t('New')}</button></h2>
-          {!data?.events?.length ? <div className="empty">{t('Nothing scheduled.')}</div> : (
+      <div className="composer" style={{ marginBottom: 16 }}>
+        <textarea value={text} onChange={e => setText(e.target.value)} placeholder={isToday ? t('What happened today?') : t('Add something about this day…')}
+          onKeyDown={e => (e.ctrlKey || e.metaKey) && e.key === 'Enter' && save()} />
+        <div className="composer-bar">
+          {MOODS.slice(0, 6).map(m => <button key={m} className={'mood-btn' + (mood === m ? ' on' : '')} onClick={() => setMood(mood === m ? null : m)}>{m}</button>)}
+          <div className="grow" />
+          <span className="xs faint kbd-hint" style={{ marginRight: 6 }}>Ctrl + Enter</span>
+          <button className="btn ghost sm" onClick={() => setEdit({ type: 'entry', day })}>{t('Full editor')}</button>
+          <button className="btn primary sm" disabled={!text.trim()} onClick={save}>{t('Save')}</button>
+        </div>
+      </div>
+
+      <div className="grid cols-3">
+        <Card className="span-2" title={t('Journal')} icon={NotebookPen} action={<button className="btn ghost sm" onClick={() => setEdit({ type: 'entry', day })}><Plus className="ico-sm" />{t('Entry')}</button>}>
+          {!data?.entries?.length ? <Empty>{isToday ? t('Nothing written yet today. Start with a line above.') : t('No entry for this day.')}</Empty> :
+            data.entries.map(e => (
+              <div key={e.id} className="entry-card" onClick={() => setEdit({ type: 'entry', item: e })}>
+                <div className="row between"><span className="title">{e.mood} {e.title || t('Entry')}</span>
+                  <span className="row">{e.tags.map(x => <span key={x} className="tag">#{x}</span>)}{e.source !== 'desktop' && <span className="pill gray">{t(e.source)}</span>}</span></div>
+                <div className="preview" style={{ WebkitLineClamp: 8, marginTop: 4 }}>{e.body}</div>
+              </div>))}
+        </Card>
+
+        {modules.locations !== false && <Card title={t('Where I was')} icon={MapPin} action={<button className="btn ghost sm" onClick={() => setEdit({ type: 'place', day })}><Plus className="ico-sm" />{t('Place')}</button>}>
+          {!data?.locations?.length ? <Empty>{t('No places yet.')}<button className="btn soft sm" onClick={() => openQuick('checkin')}><Navigation className="ico-sm" />{t("I'm here")}</button></Empty> : <>
+            <ul className="vtl">{data.locations.map(l => (
+              <li key={l.id} onClick={() => setEdit({ type: 'place', item: l })}>
+                <div className="place-name">{l.name} <Flag cc={l.cc} /></div>
+                <div className="place-meta">{[l.arrived && (l.departed ? `${l.arrived}–${l.departed}` : l.arrived), l.region, l.country].filter(Boolean).join(' · ')}</div>
+                {l.note && <div className="small muted">{l.note}</div>}
+              </li>))}</ul>
+            <div className="xs faint" style={{ marginTop: 14 }}>{t('{n} places · {c} countries', { n: data.locations.length, c: new Set(data.locations.map(l => l.cc || l.country)).size })}</div>
+          </>}
+        </Card>}
+
+        {modules.calendar !== false && <Card title={t('Appointments')} icon={CalendarClock} action={<button className="btn ghost sm" onClick={() => setEdit({ type: 'event', day })}><Plus className="ico-sm" />{t('New')}</button>}>
+          {!data?.events?.length ? <Empty>{t('Nothing scheduled.')}</Empty> : (
             <ul className="list">{data.events.map(ev => (
-              <li key={ev.id} className="ev" style={{ cursor: 'pointer' }} onClick={() => setEdit({ type: 'event', item: ev })}>
-                <span className="bar" style={{ background: ev.color }} />
-                <div><div className="entry-title">{ev.title}</div>
-                  <div className="small muted">{ev.all_day ? t('All day') : `${timeOf(ev.start)}–${timeOf(ev.end || ev.start)}`}{ev.location && ' · ' + ev.location} · {ev.calendar_name}</div></div>
+              <li key={ev.id} className="click" onClick={() => setEdit({ type: 'event', item: ev })}>
+                <div className="ev"><span className="time">{ev.all_day ? t('All day') : timeOf(ev.start)}</span><span className="bar" style={{ background: ev.color }} />
+                  <div className="grow"><div className="title truncate">{ev.title}</div><div className="xs faint truncate">{[!ev.all_day && `${timeOf(ev.start)}–${timeOf(ev.end || ev.start)}`, ev.location, ev.calendar_name].filter(Boolean).join(' · ')}</div></div></div>
               </li>))}</ul>)}
-        </section>}
+        </Card>}
 
-        {modules.email !== false && <section className="card">
-          <h2>{t('Emails')} {data?.emails?.length > 0 && <span className="pill">{t('{i} in · {o} out', { i: data.emails.filter(m => m.direction === 'in').length, o: data.emails.filter(m => m.direction === 'out').length })}</span>}</h2>
-          {!data?.emails?.length ? <div className="empty">{t('No emails this day.')} <a className="small" href="#/settings/email">{t('Connect a mailbox')}</a></div> : (
-            <ul className="list">{(showAllMail ? data.emails : data.emails.slice(0, 8)).map(m => (
-              <li key={m.id} className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
-                <div style={{ minWidth: 0 }}>
-                  <div className="entry-title" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.direction === 'out' ? '↗' : '↘'} {m.subject || t('(no subject)')}</div>
-                  <div className="small muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{timeOf(m.date)} · {m.direction === 'out' ? t('to') + ' ' + m.recipients : m.from_name || m.from_addr}</div>
-                </div>
-                <button className="btn small" title={t('Add to journal entry')} onClick={() => addMailToEntry(m)}>+📝</button>
-              </li>))}</ul>)}
-          {data?.emails?.length > 8 && <button className="btn link small" onClick={() => setShowAllMail(!showAllMail)}>{showAllMail ? t('Show fewer') : t('Show all {n}', { n: data.emails.length })}</button>}
-        </section>}
+        {modules.email !== false && <Card title={t('Emails')} icon={Mail} action={data?.emails?.length > 0 && <span className="pill gray">{t('{i} in · {o} out', { i: data.emails.filter(m => m.direction === 'in').length, o: data.emails.filter(m => m.direction === 'out').length })}</span>}>
+          {!data?.emails?.length ? <Empty>{t('No emails this day.')}<a className="small" href="#/settings/email">{t('Connect a mailbox')}</a></Empty> : <>
+            <ul className="list">{(showAllMail ? data.emails : data.emails.slice(0, 6)).map(m => (
+              <li key={m.id}><div className="row" style={{ flexWrap: 'nowrap' }}>
+                {m.direction === 'out' ? <ArrowUpRight className="ico-sm faint" /> : <ArrowDownLeft className="ico-sm faint" />}
+                <div className="grow"><div className="title small truncate">{m.subject || t('(no subject)')}</div><div className="xs faint truncate">{timeOf(m.date)} · {m.direction === 'out' ? t('to') + ' ' + m.recipients : m.from_name || m.from_addr}</div></div>
+                <button className="btn ghost icon sm" title={t('Add to journal entry')} onClick={() => addMail(m)}><Plus className="ico-sm" /></button>
+              </div></li>))}</ul>
+            {data.emails.length > 6 && <button className="btn link small" style={{ marginTop: 8 }} onClick={() => setShowAllMail(!showAllMail)}>{showAllMail ? t('Show fewer') : t('Show all {n}', { n: data.emails.length })}</button>}
+          </>}
+        </Card>}
 
-        <section className="card">
-          <h2>{t('Recent entries')} <a className="small" href="#/entries">{t('All')}</a></h2>
-          {!data?.recent?.length ? <div className="empty">{t('Your entries will show up here.')}</div> : (
+        <Card title={t('Recent')} icon={History} action={<a className="small" href="#/entries">{t('See all')}</a>}>
+          {!data?.recent?.length ? <Empty>{t('Your entries will show up here.')}</Empty> : (
             <ul className="list">{data.recent.map(e => (
-              <li key={e.id} style={{ cursor: 'pointer' }} onClick={() => setDay(e.day)}>
-                <div className="small muted">{fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</div>
-                <div className="entry-title">{e.mood} {e.title || e.body.slice(0, 60)}</div>
+              <li key={e.id} className="click" onClick={() => setDay(e.day)}>
+                <div className="xs faint">{fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })}</div>
+                <div className="title small truncate">{e.mood} {e.title || e.body.slice(0, 60)}</div>
               </li>))}</ul>)}
-        </section>
+        </Card>
 
-        {data?.onThisDay?.length > 0 && <section className="card">
-          <h2>{t('On this day')}</h2>
+        {data?.onThisDay?.length > 0 && <Card title={t('On this day')} icon={Sparkles}>
           <ul className="list">{data.onThisDay.map(e => (
-            <li key={e.id} style={{ cursor: 'pointer' }} onClick={() => setDay(e.day)}>
-              <div className="small muted">{e.day.slice(0, 4)}</div><div className="entry-title">{e.title || e.preview}</div>
-            </li>))}</ul>
-        </section>}
+            <li key={e.id} className="click" onClick={() => setDay(e.day)}><div className="xs faint">{e.day.slice(0, 4)}</div><div className="title small">{e.title || e.preview}</div></li>))}</ul>
+        </Card>}
       </div>
 
       {edit?.type === 'entry' && <EntryEditor initial={edit.item} day={edit.day} onClose={() => setEdit(null)} onSaved={changed} />}

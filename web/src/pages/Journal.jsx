@@ -15,10 +15,10 @@ export default function Journal() {
   let lastMonth = '';
   return (
     <div>
-      <div className="page-head"><h1>{t('Entries')}</h1><button className="btn primary" onClick={() => setEdit({})}>+ {t('New entry')}</button></div>
+      <div className="page-head"><div><div className="eyebrow">{t('Your story')}</div><h1>{t('Journal')}</h1></div><button className="btn primary" onClick={() => setEdit({})}>{t('New entry')}</button></div>
       {tags.length > 0 && <div className="row" style={{ marginBottom: 12 }}>
-        <button className={'btn small' + (!tag ? ' primary' : '')} onClick={() => setTag('')}>{t('All')}</button>
-        {tags.map(x => <button key={x} className={'btn small' + (tag === x ? ' primary' : '')} onClick={() => setTag(x)}>#{x}</button>)}
+        <button className={'btn sm' + (!tag ? ' primary' : '')} onClick={() => setTag('')}>{t('All')}</button>
+        {tags.map(x => <button key={x} className={'btn sm' + (tag === x ? ' primary' : '')} onClick={() => setTag(x)}>#{x}</button>)}
       </div>}
       <div className="card">
         {!entries.length ? <div className="empty">{t('No entries yet. Write your first one!')}</div> : (
@@ -27,10 +27,10 @@ export default function Journal() {
             const header = month !== lastMonth ? (lastMonth = month, <h3 style={{ marginTop: 12 }}>{fmtDay(e.day, { month: 'long', year: 'numeric' })}</h3>) : null;
             return <React.Fragment key={e.id}>{header}<li style={{ cursor: 'pointer' }} onClick={() => setEdit({ item: e })}>
               <div className="row" style={{ justifyContent: 'space-between' }}>
-                <span className="entry-title">{e.mood} {e.title || t('Untitled')}</span>
+                <span className="title">{e.mood} {e.title || t('Untitled')}</span>
                 <span className="small muted">{fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
               </div>
-              <div className="entry-preview">{e.body}</div>
+              <div className="preview">{e.body}</div>
               {e.tags.length > 0 && <div className="row" style={{ marginTop: 4 }}>{e.tags.map(x => <span key={x} className="pill">#{x}</span>)}</div>}
             </li></React.Fragment>;
           })}</ul>)}

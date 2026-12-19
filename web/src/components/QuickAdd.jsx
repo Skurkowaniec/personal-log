@@ -1,10 +1,11 @@
+import { Flag } from './ui.jsx';
 import React, { useState } from 'react';
 import Modal from './Modal.jsx';
 import EntryEditor from './EntryEditor.jsx';
 import LocationForm from './LocationForm.jsx';
 import { api, saveOrQueue } from '../api.js';
 import { t } from '../i18n.js';
-import { flag, today } from '../dates.js';
+import { today } from '../dates.js';
 
 // Phone companion actions: new entry, or "I'm here" using the phone's GPS.
 export default function QuickAdd({ kind, onClose, toast, offline }) {
@@ -40,7 +41,7 @@ export default function QuickAdd({ kind, onClose, toast, offline }) {
         {!geo && !err && <div className="muted">{t('Finding your location…')}</div>}
         {err && <div className="danger small">{err}</div>}
         {geo && (geo.place
-          ? <div className="place-chip" style={{ fontSize: '1.1rem' }}>{flag(geo.place.cc)} <b>{geo.place.name}</b> <span className="muted small">{[geo.place.region, geo.place.country].filter(Boolean).join(', ')}</span></div>
+          ? <div className="chip" style={{ fontSize: '1.1rem' }}><Flag cc={geo.place.cc} /> <b>{geo.place.name}</b> <span className="muted small">{[geo.place.region, geo.place.country].filter(Boolean).join(', ')}</span></div>
           : <div className="muted">{t('Location saved as coordinates; the city will be filled in at home.')}</div>)}
       </Modal>
     );

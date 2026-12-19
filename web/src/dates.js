@@ -19,4 +19,4 @@ export function eventDays(ev) {
   const s = toDay(new Date(ev.start)); const e = toDay(new Date(new Date(ev.end || ev.start).getTime() - 1));
   const out = []; for (let d = s; d <= (e < s ? s : e) && out.length < 60; d = addDays(d, 1)) out.push(d); return out;
 }
-export const flag = cc => cc && cc.length === 2 ? String.fromCodePoint(...[...cc.toUpperCase()].map(c => 0x1f1a5 + c.charCodeAt(0))) : '';
+
