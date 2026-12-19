@@ -404,6 +404,29 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     db.prepare('DELETE FROM calendars WHERE id = ?').run(req.params.id);
     res.json({ ok: true });
   });
+  // Sync now: refresh calendar links and mailboxes right away. ?what=calendars|email|all
+  const connections = () => ({
+    calendars: db.prepare("SELECT count(*) AS n FROM calendars WHERE kind = 'ics' AND enabled = 1 AND url IS NOT NULL AND url <> ''").get().n,
+    email: db.prepare('SELECT count(*) AS n FROM email_accounts WHERE enabled = 1').get().n,
+  });
+  app.get('/api/connections', (req, res) => res.json(connections()));
+  const syncing = {};
+  app.post('/api/connections/sync', async (req, res) => {
+    const what = ['calendars', 'email'].includes(req.query.what) ? req.query.what : 'all';
+    const out = { calendars: { ok: 0, failed: 0, count: 0, errors: [] }, email: { ok: 0, failed: 0, added: 0, errors: [] } };
+    const run = async () => {
+      if (what !== 'email') for (const c of db.prepare("SELECT * FROM calendars WHERE kind = 'ics' AND enabled = 1 AND url IS NOT NULL AND url <> ''").all()) {
+        const r = await calendar.syncCalendar(db, c);
+        if (r.ok) { out.calendars.ok++; out.calendars.count += r.count; } else { out.calendars.failed++; out.calendars.errors.push(`${c.name}: ${r.error}`); }
+      }
+      if (what !== 'calendars') for (const a of db.prepare('SELECT * FROM email_accounts WHERE enabled = 1').all()) {
+        const r = await email.syncAccount(db, a);
+        if (r.ok) { out.email.ok++; out.email.added += r.added || 0; } else { out.email.failed++; out.email.errors.push(`${a.name || a.username}: ${r.error}`); }
+      }
+    };
+    try { await (syncing[what] ||= run().finally(() => { delete syncing[what]; })); } catch (e) { return err(res, 500, e.message); }
+    res.json(out);
+  });
   app.post('/api/calendars/:id/sync', async (req, res) => {
     const cal = db.prepare('SELECT * FROM calendars WHERE id = ?').get(req.params.id);
     if (!cal || cal.kind !== 'ics') return err(res, 400, 'Not a linked calendar');

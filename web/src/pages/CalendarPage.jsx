@@ -5,7 +5,7 @@ import { t } from '../i18n.js';
 import { useApp } from '../context.js';
 import { useData, changed } from '../useData.js';
 import { today, addDays, addMonths, startOfWeek, monthGridStart, dayRangeIso, parseDay, fmtDay, eventDays, timeOf } from '../dates.js';
-import { Card, Flag, Empty } from '../components/ui.jsx';
+import { Card, Flag, Empty, SyncNow } from '../components/ui.jsx';
 import EventForm from '../components/EventForm.jsx';
 import EntryEditor from '../components/EntryEditor.jsx';
 import { go } from '../router.js';
@@ -62,6 +62,7 @@ export default function CalendarPage({ route }) {
             <button className="btn" onClick={() => setAnchor(today())}>{t('Today')}</button>
             <button className="btn icon" onClick={() => move(1)}><ChevronRight className="ico" /></button>
           </div>
+          <SyncNow what="calendars" />
           <button className="btn primary" onClick={() => setEdit({ type: 'event', day: anchor })}><Plus className="ico-sm" />{t('Appointment')}</button>
         </div>
       </div>

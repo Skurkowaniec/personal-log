@@ -6,7 +6,7 @@ import { useData, changed } from '../useData.js';
 import { registerSecurityKey } from '../webauthn.js';
 import EmailSettings from './EmailSettings.jsx';
 import Modal from '../components/Modal.jsx';
-import { Switch } from '../components/ui.jsx';
+import { Switch, SyncNow } from '../components/ui.jsx';
 import { applyTheme } from '../theme.js';
 
 const SECTIONS = [
@@ -87,7 +87,7 @@ function Calendars() {
   return (
     <div className="grid auto">
       <section className="card">
-        <h2>{t('Your calendars')}</h2>
+        <div className="row between"><h2>{t('Your calendars')}</h2><SyncNow what="calendars" className="btn sm" label={t('Sync all')} /></div>
         <ul className="list">{(data || []).map(c => (
           <li key={c.id} className="stack" style={{ gap: 6 }}>
             <div className="row" style={{ justifyContent: 'space-between' }}>

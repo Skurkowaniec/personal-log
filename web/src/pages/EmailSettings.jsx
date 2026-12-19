@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { useApp } from '../context.js';
 import { useData, changed } from '../useData.js';
+import { SyncNow } from '../components/ui.jsx';
 
 export default function EmailSettings() {
   const { toast } = useApp();
@@ -20,7 +21,7 @@ export default function EmailSettings() {
   return (
     <div className="grid auto">
       <section className="card">
-        <h2>{t('Connected mailboxes')}</h2>
+        <div className="row between"><h2>{t('Connected mailboxes')}</h2><SyncNow what="email" className="btn sm" label={t('Sync all')} /></div>
         {!accounts?.length ? <div className="empty">{t('No mailboxes yet.')}</div> : (
           <ul className="list">{accounts.map(a => (
             <li key={a.id} className="stack" style={{ gap: 6 }}>

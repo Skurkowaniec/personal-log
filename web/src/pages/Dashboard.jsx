@@ -5,7 +5,7 @@ import { t } from '../i18n.js';
 import { useApp } from '../context.js';
 import { useData, changed } from '../useData.js';
 import { today, fmtDay, dayRangeIso, timeOf, addDays } from '../dates.js';
-import { Card, Flag, Empty } from '../components/ui.jsx';
+import { Card, Flag, Empty, SyncNow } from '../components/ui.jsx';
 import EntryEditor, { MOODS } from '../components/EntryEditor.jsx';
 import LocationForm from '../components/LocationForm.jsx';
 import EventForm from '../components/EventForm.jsx';
@@ -115,7 +115,7 @@ export default function Dashboard({ route }) {
           </>}
         </Card>}
 
-        {modules.calendar !== false && <Card title={t('Appointments')} icon={CalendarClock} action={<button className="btn ghost sm" onClick={() => setEdit({ type: 'event', day })}><Plus className="ico-sm" />{t('New')}</button>}>
+        {modules.calendar !== false && <Card title={t('Appointments')} icon={CalendarClock} action={<span className="row" style={{ gap: 2 }}><SyncNow what="calendars" className="btn ghost sm" label="" /><button className="btn ghost sm" onClick={() => setEdit({ type: 'event', day })}><Plus className="ico-sm" />{t('New')}</button></span>}>
           {!data?.events?.length ? <Empty>{t('Nothing scheduled.')}</Empty> : (
             <ul className="list">{data.events.map(ev => (
               <li key={ev.id} className="click" onClick={() => setEdit({ type: 'event', item: ev })}>
@@ -124,7 +124,7 @@ export default function Dashboard({ route }) {
               </li>))}</ul>)}
         </Card>}
 
-        {modules.email !== false && <Card title={t('Emails')} icon={Mail} action={data?.emails?.length > 0 && <span className="pill gray">{t('{i} in · {o} out', { i: data.emails.filter(m => m.direction === 'in').length, o: data.emails.filter(m => m.direction === 'out').length })}</span>}>
+        {modules.email !== false && <Card title={t('Emails')} icon={Mail} action={<span className="row" style={{ gap: 6 }}>{data?.emails?.length > 0 && <span className="pill gray">{t('{i} in · {o} out', { i: data.emails.filter(m => m.direction === 'in').length, o: data.emails.filter(m => m.direction === 'out').length })}</span>}<SyncNow what="email" className="btn ghost sm" label="" /></span>}>
           {!data?.emails?.length ? <Empty>{t('No emails this day.')}<a className="small" href="#/settings/email">{t('Connect a mailbox')}</a></Empty> : <>
             <ul className="list">{(showAllMail ? data.emails : data.emails.slice(0, 6)).map(m => (
               <li key={m.id}><div className="row" style={{ flexWrap: 'nowrap' }}>
