@@ -9,6 +9,7 @@ import { Card, Flag, Empty, SyncNow } from '../components/ui.jsx';
 import EntryEditor, { MOODS } from '../components/EntryEditor.jsx';
 import LocationForm from '../components/LocationForm.jsx';
 import EventForm from '../components/EventForm.jsx';
+import { entryTitle, entryLabel, titlesOn } from '../entries.js';
 
 function greeting(name) {
   const h = new Date().getHours();
@@ -97,7 +98,7 @@ export default function Dashboard({ route }) {
           {!data?.entries?.length ? <Empty>{isToday ? t('Nothing written yet today. Start with a line above.') : t('No entry for this day.')}</Empty> :
             data.entries.map(e => (
               <div key={e.id} className="entry-card" onClick={() => setEdit({ type: 'entry', item: e })}>
-                <div className="row between"><span className="title">{e.mood} {e.title || t('Entry')}</span>
+                <div className="row between"><span className="title">{e.mood} {entryTitle(e, profile)}</span>
                   <span className="row">{e.tags.map(x => <span key={x} className="tag">#{x}</span>)}{e.source !== 'desktop' && <span className="pill gray">{t(e.source)}</span>}</span></div>
                 <div className="preview" style={{ WebkitLineClamp: 8, marginTop: 4 }}>{e.body}</div>
               </div>))}
@@ -141,13 +142,13 @@ export default function Dashboard({ route }) {
             <ul className="list">{data.recent.map(e => (
               <li key={e.id} className="click" onClick={() => setDay(e.day)}>
                 <div className="xs faint">{fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })}</div>
-                <div className="title small truncate">{e.mood} {e.title || e.body.slice(0, 60)}</div>
+                <div className="title small truncate">{e.mood} {entryLabel(e, profile, 60)}</div>
               </li>))}</ul>)}
         </Card>
 
         {data?.onThisDay?.length > 0 && <Card title={t('On this day')} icon={Sparkles}>
           <ul className="list">{data.onThisDay.map(e => (
-            <li key={e.id} className="click" onClick={() => setDay(e.day)}><div className="xs faint">{e.day.slice(0, 4)}</div><div className="title small">{e.title || e.preview}</div></li>))}</ul>
+            <li key={e.id} className="click" onClick={() => setDay(e.day)}><div className="xs faint">{e.day.slice(0, 4)}</div><div className="title small">{entryLabel(e, profile, 120)}</div></li>))}</ul>
         </Card>}
       </div>
 

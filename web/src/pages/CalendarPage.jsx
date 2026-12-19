@@ -9,6 +9,7 @@ import { Card, Flag, Empty, SyncNow } from '../components/ui.jsx';
 import EventForm from '../components/EventForm.jsx';
 import EntryEditor from '../components/EntryEditor.jsx';
 import { go } from '../router.js';
+import { entryTitle, entryLabel, titlesOn } from '../entries.js';
 
 const HOUR = () => (matchMedia('(max-width: 780px)').matches ? 40 : 48);
 
@@ -76,7 +77,7 @@ export default function CalendarPage({ route }) {
               <div key={d} className={'cell' + (d.slice(0, 7) !== anchor.slice(0, 7) ? ' other' : '') + (d === today() ? ' today' : '')} onClick={() => openDay(d)}>
                 <span className="num">{+d.slice(8)}</span>
                 <Cities locations={info.locations} />
-                {info.entries.length > 0 && <div className="evchip entry">{info.entries[0].title || t('Journal entry')}{info.entries.length > 1 ? ` +${info.entries.length - 1}` : ''}</div>}
+                {info.entries.length > 0 && <div className="evchip entry">{entryLabel(info.entries[0], profile, 40)}{info.entries.length > 1 ? ` +${info.entries.length - 1}` : ''}</div>}
                 {info.events.slice(0, 3).map(ev => <div key={ev.id + d} className={'evchip' + (ev.all_day ? ' solid' : '')} style={{ '--c': ev.color }}>{!ev.all_day && <b style={{ fontWeight: 600 }}>{timeOf(ev.start)} </b>}{ev.title}</div>)}
                 {info.events.length > 3 && <div className="xs faint">+{info.events.length - 3} {t('more')}</div>}
                 <div className="dots">{info.entries.length > 0 && <span style={{ background: 'var(--accent)' }} />}{info.events.slice(0, 4).map(ev => <span key={ev.id} style={{ background: ev.color }} />)}</div>
@@ -92,7 +93,7 @@ export default function CalendarPage({ route }) {
         <div className="grid cols-2" style={{ marginTop: 16 }}>
           <Card title={t('Journal')} icon={NotebookPen} action={<button className="btn ghost sm" onClick={() => go('/?day=' + anchor)}>{t('Open day')}</button>}>
             {!byDay[anchor]?.entries?.length ? <Empty>{t('No entry for this day.')}<button className="btn soft sm" onClick={() => setEdit({ type: 'entry', day: anchor })}>{t('Write one')}</button></Empty>
-              : <ul className="list">{byDay[anchor].entries.map(e => <li key={e.id} className="click" onClick={() => go('/?day=' + anchor)}><div className="title">{e.mood} {e.title || t('Entry')}</div><div className="preview">{e.preview}</div></li>)}</ul>}
+              : <ul className="list">{byDay[anchor].entries.map(e => <li key={e.id} className="click" onClick={() => go('/?day=' + anchor)}>{(e.mood || entryTitle(e, profile)) && <div className="title">{e.mood} {entryTitle(e, profile)}</div>}<div className="preview">{e.preview}</div></li>)}</ul>}
           </Card>
           <Card title={t('Places')} icon={MapPin}>
             {!byDay[anchor]?.locations?.length ? <Empty>{t('No places recorded.')}</Empty>
@@ -119,6 +120,7 @@ function Cities({ locations, wrap, max = 3 }) {
 }
 
 function HourGrid({ days, byDay, onEvent, onDay, single, ccs }) {
+  const { profile } = useApp();
   const px = HOUR();
   const hours = Array.from({ length: 24 }, (_, h) => h);
   const cols = `60px repeat(${days.length}, minmax(0, 1fr))`;
@@ -136,7 +138,7 @@ function HourGrid({ days, byDay, onEvent, onDay, single, ccs }) {
             <div><div className="w">{fmtDay(d, { weekday: 'short' })}</div><div className="d">{+d.slice(8)}</div></div>
             <Cities locations={info.locations} wrap={single} />
             {info.events.filter(e => e.all_day).map(ev => <div key={ev.id} className="evchip solid" style={{ '--c': ev.color, marginTop: 4 }} onClick={e => { e.stopPropagation(); onEvent(ev); }}>{ev.title}</div>)}
-            {info.entries.length > 0 && <div className="evchip entry" style={{ marginTop: 4 }}>{info.entries.length === 1 ? (info.entries[0].title || t('Journal entry')) : t('{n} entries', { n: info.entries.length })}</div>}
+            {info.entries.length > 0 && <div className="evchip entry" style={{ marginTop: 4 }}>{info.entries.length === 1 ? entryLabel(info.entries[0], profile, 40) : t('{n} entries', { n: info.entries.length })}</div>}
           </div>;
         })}
       </div>

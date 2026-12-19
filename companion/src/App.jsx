@@ -17,6 +17,8 @@ const ago = ts => { if (!ts) return 'never'; const m = Math.round((Date.now() - 
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
+const titlesOn = () => localStorage.getItem('plc-titles') !== '0';
+
 export default function App() {
   const [paired, setPaired] = useState(!!pairing());
   if (!paired) return <Onboarding onPaired={() => setPaired(true)} />;
@@ -115,6 +117,7 @@ function Main({ onUnpair }) {
     if (location.search) history.replaceState(null, '', location.pathname);
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('online', refresh); window.removeEventListener('plc-outbox', onOut); };
   }, [refresh]);
+  useEffect(() => { if (snap?.profile) localStorage.setItem('plc-titles', snap.profile.entryTitles === false ? '0' : '1'); }, [snap?.profile?.entryTitles]);
   useEffect(() => { if (snap?.profile && !localStorage.getItem('plc-theme-own')) applyTheme(snap.profile.theme || 'system', snap.profile.accent); }, [snap?.profile?.theme, snap?.profile?.accent]);
 
   const saved = async (kind, item, msg) => { await queue(kind, item); say(msg); setTimeout(refresh, 1500); };
@@ -184,7 +187,7 @@ function Today({ snap, pending, open, conn }) {
       <Card title="Journal" icon={NotebookPen}>
         {!entries.length && !waiting.some(w => w.kind === 'entry') ? <Empty>Nothing written today.</Empty> : <>
           {waiting.filter(w => w.kind === 'entry').map(w => <div key={w.id} className="entry-card"><div className="title">New entry</div><div className="sending">waiting to be sent</div></div>)}
-          {entries.map(e => <div key={e.id} className="entry-card"><div className="title">{e.mood} {e.title || 'Entry'}</div><div className="preview" style={{ WebkitLineClamp: 6 }}>{e.body}</div></div>)}
+          {entries.map(e => <div key={e.id} className="entry-card">{(e.mood || (titlesOn() && e.title)) && <div className="title">{e.mood} {titlesOn() ? e.title : ''}</div>}<div className="preview" style={{ WebkitLineClamp: 6 }}>{e.body}</div></div>)}
         </>}
       </Card>
       {!snap && conn !== 'connecting' && <div className="note">Your recent history shows here while your home PC is on with Personal Log open. You can still write and check in; it is sent automatically later.</div>}
@@ -204,7 +207,7 @@ function Journal({ snap }) {
       <section className="card">
         {!list.length ? <Empty>{q ? 'Nothing found.' : 'No entries yet.'}</Empty> : list.map(e => {
           const head = e.day !== last ? (last = e.day, <h3 style={{ marginTop: 14 }}>{fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })}</h3>) : null;
-          return <React.Fragment key={e.id}>{head}<div className="entry-card" style={{ borderTop: head ? 'none' : undefined }}><div className="title">{e.mood} {e.title || 'Entry'}</div><div className="preview" style={{ WebkitLineClamp: 4 }}>{e.body}</div>{e.tags.length > 0 && <div className="row" style={{ marginTop: 6 }}>{e.tags.map(t => <span key={t} className="tag">#{t}</span>)}</div>}</div></React.Fragment>;
+          return <React.Fragment key={e.id}>{head}<div className="entry-card" style={{ borderTop: head ? 'none' : undefined }}>{(e.mood || (titlesOn() && e.title)) && <div className="title">{e.mood} {titlesOn() ? e.title : ''}</div>}<div className="preview" style={{ WebkitLineClamp: 4 }}>{e.body}</div>{e.tags.length > 0 && <div className="row" style={{ marginTop: 6 }}>{e.tags.map(t => <span key={t} className="tag">#{t}</span>)}</div>}</div></React.Fragment>;
         })}
       </section>
       <p className="xs faint">Older entries and full search are on your home PC.</p>
@@ -257,7 +260,7 @@ function EntrySheet({ onClose, onSave }) {
   const [e, setE] = useState({ day: today(), title: '', body: '', mood: null, tags: '' });
   return (
     <Modal title="New entry" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!e.body.trim() && !e.title.trim()} onClick={() => { onSave({ day: e.day, title: e.title, body: e.body, mood: e.mood, tags: e.tags.split(',').map(s => s.trim()).filter(Boolean) }); onClose(); }}>Save</button></>}>
-      <div className="row"><input type="date" value={e.day} onChange={x => setE({ ...e, day: x.target.value })} style={{ width: 160 }} /><input type="text" className="grow" style={{ flex: 1 }} value={e.title} onChange={x => setE({ ...e, title: x.target.value })} placeholder="Title (optional)" /></div>
+      <div className="row"><input type="date" value={e.day} onChange={x => setE({ ...e, day: x.target.value })} style={{ width: 160 }} />{titlesOn() && <input type="text" className="grow" style={{ flex: 1 }} value={e.title} onChange={x => setE({ ...e, title: x.target.value })} placeholder="Title (optional)" />}</div>
       <textarea value={e.body} autoFocus onChange={x => setE({ ...e, body: x.target.value })} placeholder="What did you do?" style={{ minHeight: 180 }} />
       <div className="row" style={{ gap: 2 }}>{MOODS.map(m => <button key={m} className={'mood-btn' + (e.mood === m ? ' on' : '')} onClick={() => setE({ ...e, mood: e.mood === m ? null : m })}>{m}</button>)}</div>
       <input type="text" value={e.tags} onChange={x => setE({ ...e, tags: x.target.value })} placeholder="Tags, comma separated" />

@@ -4,8 +4,11 @@ import { t } from '../i18n.js';
 import { useData, changed } from '../useData.js';
 import { fmtDay } from '../dates.js';
 import EntryEditor from '../components/EntryEditor.jsx';
+import { entryTitle, entryLabel, titlesOn } from '../entries.js';
+import { useApp } from '../context.js';
 
 export default function Journal() {
+  const { profile } = useApp();
   const [limit, setLimit] = useState(50);
   const [tag, setTag] = useState('');
   const [edit, setEdit] = useState(null);
@@ -27,7 +30,7 @@ export default function Journal() {
             const header = month !== lastMonth ? (lastMonth = month, <h3 style={{ marginTop: 12 }}>{fmtDay(e.day, { month: 'long', year: 'numeric' })}</h3>) : null;
             return <React.Fragment key={e.id}>{header}<li style={{ cursor: 'pointer' }} onClick={() => setEdit({ item: e })}>
               <div className="row" style={{ justifyContent: 'space-between' }}>
-                <span className="title">{e.mood} {e.title || t('Untitled')}</span>
+                <span className="title">{e.mood} {entryTitle(e, profile)}</span>
                 <span className="small muted">{fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
               </div>
               <div className="preview">{e.body}</div>

@@ -53,6 +53,9 @@ function Profile() {
         <div className="field" style={{ width: 110 }}><label>{t('Colour')}</label><input type="color" value={p.accent || '#6366f1'} onChange={e => set('accent', e.target.value)} style={{ height: 40, width: '100%' }} /></div>
         <div className="field" style={{ flex: 1 }}><label>{t('Week starts on')}</label><select value={p.weekStart ?? 1} onChange={e => set('weekStart', +e.target.value)}><option value={1}>{t('Monday')}</option><option value={0}>{t('Sunday')}</option><option value={6}>{t('Saturday')}</option></select></div>
       </div>
+      <div className="field"><label>{t('Journal')}</label>
+        <label className="check"><input type="checkbox" checked={p.entryTitles !== false} onChange={e => set('entryTitles', e.target.checked)} /> {t('Give entries a title (optional field when writing)')}</label>
+      </div>
       <div className="field"><label>{t('Modules')}</label>
         {[['calendar', 'Calendar'], ['locations', 'Location history'], ['email', 'Email integration'], ['ai', 'AI assistant']].map(([k, label]) => (
           <label key={k} className="check"><input type="checkbox" checked={p.modules?.[k] !== false} onChange={e => set('modules', { ...p.modules, [k]: e.target.checked })} /> {t(label)}</label>))}

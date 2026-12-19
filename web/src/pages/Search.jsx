@@ -4,10 +4,13 @@ import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { go } from '../router.js';
 import { fmtDay, timeOf } from '../dates.js';
+import { entryTitle, entryLabel, titlesOn } from '../entries.js';
+import { useApp } from '../context.js';
 
 const Snip = ({ text }) => <span>{String(text || '').split(/(\[\[.*?\]\])/).map((p, i) => p.startsWith('[[') ? <mark key={i}>{p.slice(2, -2)}</mark> : p)}</span>;
 
 export default function Search({ route }) {
+  const { profile } = useApp();
   const [q, setQ] = useState(route.query.q || '');
   const [res, setRes] = useState(null);
   useEffect(() => {
@@ -25,7 +28,7 @@ export default function Search({ route }) {
         {res.entries.length > 0 && <section className="card" style={{ gridColumn: '1 / -1' }}>
           <h2>{t('Entries')} <span className="pill">{res.entries.length}</span></h2>
           <ul className="list">{res.entries.map(e => <li key={e.id} style={{ cursor: 'pointer' }} onClick={() => go('/?day=' + e.day)}>
-            <div className="small muted">{fmtDay(e.day)}</div><div className="title">{e.title || t('Entry')}</div><div className="small"><Snip text={e.snippet} /></div></li>)}</ul>
+            <div className="small muted">{fmtDay(e.day)}</div>{titlesOn(profile) && e.title && <div className="title">{e.title}</div>}<div className="small"><Snip text={e.snippet} /></div></li>)}</ul>
         </section>}
         {res.locations.length > 0 && <section className="card"><h2>{t('Places')} <span className="pill">{res.locations.length}</span></h2>
           <ul className="list">{res.locations.map(l => <li key={l.id} style={{ cursor: 'pointer' }} onClick={() => go('/?day=' + l.day)}><Flag cc={l.cc} /> <b>{l.name}</b> <span className="muted small">{[l.region, l.country].filter(Boolean).join(', ')} · {fmtDay(l.day, { day: 'numeric', month: 'short', year: 'numeric' })}</span></li>)}</ul></section>}

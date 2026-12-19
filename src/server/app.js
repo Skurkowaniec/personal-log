@@ -19,7 +19,7 @@ const wa = require('@simplewebauthn/server');
 
 const DEFAULT_SETTINGS = { port: 4321, allowRemote: false, backupDir: '', backupEnabled: true };
 const DEFAULT_PROFILE = {
-  name: '', homeCountry: '', weekStart: 1, dateFormat: 'locale', theme: 'light', accent: '#4f46e5',
+  name: '', homeCountry: '', weekStart: 1, dateFormat: 'locale', theme: 'light', accent: '#4f46e5', entryTitles: true,
   modules: { calendar: true, locations: true, email: true, ai: false },
 };
 
@@ -177,7 +177,7 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     const p = kvGet('profile', DEFAULT_PROFILE);
     return {
       v: 1, generatedAt: now(),
-      profile: { name: p.name, appName: p.appName, theme: p.theme, accent: p.accent, weekStart: p.weekStart, homeCountry: p.homeCountry },
+      profile: { name: p.name, appName: p.appName, theme: p.theme, accent: p.accent, weekStart: p.weekStart, homeCountry: p.homeCountry, entryTitles: p.entryTitles !== false },
       entries: db.prepare('SELECT id, day, title, body, mood, tags, source, updated_at FROM entries WHERE deleted = 0 AND day >= ? ORDER BY day DESC, created_at DESC LIMIT 300').all(since).map(outEntry),
       locations: db.prepare('SELECT id, day, name, region, country, cc, arrived, departed, note FROM locations WHERE deleted = 0 AND day >= ? ORDER BY day DESC, coalesce(arrived, created_at) LIMIT 600').all(since),
       events: db.prepare(`SELECT e.id, e.title, e.start, e.end, e.all_day, e.location, c.name AS calendar_name, c.color FROM events e JOIN calendars c ON c.id = e.calendar_id
