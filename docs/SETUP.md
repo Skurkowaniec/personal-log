@@ -11,7 +11,7 @@
 No accounts and no network setup. While Personal Log is open on the home PC, it opens a private encrypted link to the internet by itself, and your devices find it automatically, even after the home PC restarts.
 
 1. On the home PC: **Settings → Phone and work PC**, turn on **Companion app**.
-2. Type a name (e.g. "My iPhone") and click **Connect a device**. A QR code and a 10-character code appear.
+2. Type a name for the new device (e.g. "My iPhone") and click **Connect new device**. A QR code and a 10-character code appear.
 3. **iPhone:** scan the QR code with the Camera, open the link in Safari, tap **Share → Add to Home Screen**, open **Personal Log** from the Home Screen and type the code.
    **Android:** scan, then tap **Install** (or menu → Add to Home screen) and enter the code.
    **Work PC:** open the address shown under the QR code in any browser and type the code. Nothing to install.
@@ -20,6 +20,7 @@ No accounts and no network setup. While Personal Log is open on the home PC, it 
 What the companion can do: write entries, check in with GPS ("I'm here"), and browse the last 60 days and upcoming appointments while the home PC is on.
 Home PC off, or no signal? Entries wait on the device (encrypted) and are sent automatically next time both are online.
 Disconnect a lost phone in Settings → Phone and work PC.
+Before clearing a browser, use **Download unsent entries** in the companion Settings; import the file on the home PC (Settings → Backups and export → Import).
 
 How it works: the home PC uses a Cloudflare quick tunnel (no account) for a temporary https address, and posts that address, encrypted, to ntfy.sh (no account). Paired devices look it up whenever the old address stops answering. Everything is end-to-end encrypted with keys that only your devices and home PC have.
 

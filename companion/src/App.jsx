@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Home, NotebookPen, CalendarDays, Settings, Plus, MapPin, Navigation, Share, SquarePlus, QrCode, BookOpen, RefreshCw, Search, LogOut, Smartphone } from 'lucide-react';
+import { Home, NotebookPen, CalendarDays, Settings, Plus, MapPin, Navigation, Share, SquarePlus, QrCode, BookOpen, RefreshCw, Search, LogOut, Smartphone, Download } from 'lucide-react';
 import jsQR from 'jsqr';
-import { pairing, pairWithCode, unpair, queue, flush, outbox, fetchSnapshot, nearestCity } from './store.js';
+import { pairing, pairWithCode, unpair, queue, flush, outbox, fetchSnapshot, nearestCity, exportUnsent } from './store.js';
 import { normCode } from './e2e.js';
 import { applyTheme, getTheme } from '../../web/src/theme.js';
 import Modal from '../../web/src/components/Modal.jsx';
@@ -49,7 +49,7 @@ function Onboarding({ onPaired }) {
           <button className="btn ghost sm" onClick={() => setSkipInstall(true)}>Continue in the browser instead</button>
         </> : <>
           <h2 style={{ fontSize: '1.3rem' }}>Connect to your journal</h2>
-          <p className="muted small">On your home PC open Personal Log → Settings → Phone and work PC → <b>Connect a device</b>. Then enter the code shown there.</p>
+          <p className="muted small">On your home PC open Personal Log → Settings → Phone and work PC → <b>Connect new device</b>. Then enter the code shown there.</p>
           <input type="text" className="code-input" value={fmt(code)} onChange={e => setCode(e.target.value)} placeholder="XXXXX-XXXXX" autoCapitalize="characters" autoComplete="off" spellCheck={false} />
           {err && <div className="danger small">{err}</div>}
           <button className="btn primary" style={{ height: 46 }} disabled={busy || normCode(code).length !== 10} onClick={() => go()}>{busy ? 'Connecting…' : 'Connect'}</button>
@@ -227,7 +227,7 @@ function Agenda({ snap }) {
   );
 }
 
-function SettingsTab({ onUnpair, refresh }) {
+function SettingsTab({ onUnpair, refresh, pending, say }) {
   const p = pairing();
   const [theme, setTheme] = useState(getTheme().theme);
   return (
@@ -236,12 +236,17 @@ function SettingsTab({ onUnpair, refresh }) {
       <Card title="Appearance">
         <div className="seg">{[['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => <button key={v} className={theme === v ? 'active' : ''} onClick={() => { setTheme(v); applyTheme(v); localStorage.setItem('plc-theme-own', '1'); }}>{l}</button>)}</div>
       </Card>
+      <Card title="Unsent entries" icon={Download}>
+        <div className="small muted">{pending.length ? `${pending.length} ${pending.length === 1 ? 'item is' : 'items are'} waiting on this device for your home PC.` : 'Everything has reached your home PC.'}</div>
+        <div className="xs faint" style={{ marginTop: 6 }}>Save them as a file to be safe, for example before clearing this browser. On the home PC open Settings → Backups and export → Import. Items sent later are not duplicated. The file is not encrypted, so keep it somewhere private.</div>
+        <button className="btn" style={{ marginTop: 12 }} disabled={!pending.length} onClick={async () => { try { const n = await exportUnsent(); if (n) say(`Saved ${n} unsent ${n === 1 ? 'item' : 'items'}`); } catch { say('Could not save the file'); } }}><Download className="ico-sm" />Download unsent entries</button>
+      </Card>
       <Card title="Connection" icon={Smartphone}>
         <div className="small muted">Connected as <b>{p?.name}</b> since {p?.pairedAt ? new Date(p.pairedAt).toLocaleDateString() : '—'}.</div>
         <div className="xs faint" style={{ marginTop: 6 }}>End-to-end encrypted. Only your home PC can read what this device sends.</div>
         <div className="row" style={{ marginTop: 14 }}>
           <button className="btn" onClick={refresh}><RefreshCw className="ico-sm" />Sync now</button>
-          <button className="btn danger" onClick={() => { if (confirm('Disconnect this device? Unsent entries on it will be lost.')) onUnpair(); }}><LogOut className="ico-sm" />Disconnect</button>
+          <button className="btn danger" onClick={async () => { if (pending.length && confirm(`${pending.length} unsent items would be lost. Download them first?`)) await exportUnsent().catch(() => {}); if (confirm('Disconnect this device?')) onUnpair(); }}><LogOut className="ico-sm" />Disconnect</button>
         </div>
       </Card>
     </div>

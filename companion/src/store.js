@@ -121,3 +121,25 @@ export async function nearestCity(lat, lon) {
   if (!best || Math.sqrt(bd) * 111 > 40) return null;
   return { name: best[0], region: best[1], cc: best[2], country: new Intl.DisplayNames(['en'], { type: 'region' }).of(best[2]) };
 }
+
+// Safety net: save entries that have not reached the home PC yet as a file.
+// The home PC imports it under Settings → Backups and export → Import. Sending later does not duplicate them.
+export async function exportUnsent() {
+  const list = outbox();
+  const items = await Promise.all(list.map(async m => decryptJson(await boxKey(), m.blob)));
+  const data = {
+    app: 'personal-log', kind: 'unsent', version: 1, device: pairing()?.name || '', exportedAt: new Date().toISOString(),
+    entries: items.filter(i => i.kind === 'entry').map(i => i.item),
+    locations: items.filter(i => i.kind === 'location').map(i => i.item),
+  };
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  const name = `personal-log-unsent-${(data.device || 'device').replace(/[^\w-]+/g, '-')}-${stamp}.json`;
+  const file = new File([JSON.stringify(data, null, 2)], name, { type: 'application/json' });
+  if (navigator.canShare?.({ files: [file] }) && /iphone|ipad|android/i.test(navigator.userAgent)) {
+    try { await navigator.share({ files: [file], title: name }); return items.length; } catch (e) { if (e.name === 'AbortError') return 0; }
+  }
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  return items.length;
+}

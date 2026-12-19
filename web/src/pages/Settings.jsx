@@ -123,7 +123,7 @@ function Devices() {
   const { data: c, reload } = useData(() => api.get('/api/companion'), []);
   useEffect(() => { if (!c?.enabled || c.state === 'online') return; const id = setTimeout(reload, 2500); return () => clearTimeout(id); }, [c]);
   const [pairing, setPairing] = useState(null);
-  const [name, setName] = useState('My iPhone');
+  const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const run = async fn => { setErr(''); setBusy(true); try { await fn(); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
@@ -145,11 +145,12 @@ function Devices() {
             <li key={d.id} className="row between"><div><div className="title">{d.name}</div><div className="xs faint">{d.lastSeen ? t('Last seen {d}', { d: new Date(d.lastSeen).toLocaleString() }) : t('Not used yet')}</div></div>
               <button className="btn sm danger" onClick={() => run(async () => { await api.del('/api/companion/devices/' + d.id); reload(); toast(t('Device disconnected')); })}>{t('Disconnect')}</button></li>))}
             {!c.devices?.length && <li className="empty">{t('No devices yet.')}</li>}</ul>
-          <div className="row"><input type="text" value={name} onChange={e => setName(e.target.value)} style={{ flex: 1 }} placeholder={t('Device name')} />
-            <button className="btn primary" disabled={busy || !name} onClick={() => run(async () => { setPairing(await api.post('/api/companion/pair', { name })); reload(); })}>{t('Connect a device')}</button></div>
+          <div className="field" style={{ marginBottom: 0 }}><label>{t('Name of the new device')}</label>
+            <div className="row"><input type="text" value={name} onChange={e => setName(e.target.value)} style={{ flex: 1 }} placeholder={t('e.g. My iPhone or Work PC')} onKeyDown={e => e.key === 'Enter' && name.trim() && e.currentTarget.nextSibling.click()} />
+              <button className="btn primary" disabled={busy || !name.trim()} onClick={() => run(async () => { setPairing({ ...(await api.post('/api/companion/pair', { name: name.trim() })), name: name.trim() }); setName(''); reload(); })}>{t('Connect new device')}</button></div></div>
         </>}
       </section>
-      {pairing && <Modal title={t('Connect {name}', { name })} onClose={() => { setPairing(null); reload(); }}>
+      {pairing && <Modal title={t('Connect {name}', { name: pairing.name })} onClose={() => { setPairing(null); reload(); }}>
         <div className="row" style={{ alignItems: 'flex-start', gap: 20 }}>
           <img src={pairing.qr} alt="QR code" className="qr" />
           <div className="stack grow" style={{ minWidth: 220 }}>
@@ -245,7 +246,7 @@ function DataSection() {
           <a className="btn" href="/api/export/csv/locations">{t('Places (CSV)')}</a>
         </div>
         <h2 style={{ marginTop: 12 }}>{t('Import')}</h2>
-        <label className="btn" style={{ alignSelf: 'flex-start' }}>{t('Import a Personal Log JSON export')}<input type="file" accept=".json" hidden onChange={e => e.target.files[0] && importJson(e.target.files[0])} /></label>
+        <label className="btn" style={{ alignSelf: 'flex-start' }}>{t('Import a Personal Log export or unsent entries file')}<input type="file" accept=".json" hidden onChange={e => e.target.files[0] && importJson(e.target.files[0])} /></label>
       </section>
       <section className="card stack">
         <h2>{t('Backups')}</h2>
