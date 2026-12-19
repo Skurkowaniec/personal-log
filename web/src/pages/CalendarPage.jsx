@@ -52,7 +52,7 @@ export default function CalendarPage({ route }) {
   const ccs = info => [...new Set(info.locations.map(l => l.cc).filter(Boolean))];
 
   return (
-    <div>
+    <div className={'cal-' + view}>
       <div className="page-head">
         <div><div className="eyebrow">{t('Calendar')}</div><h1>{title}</h1></div>
         <div className="row">

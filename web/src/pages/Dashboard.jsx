@@ -73,7 +73,7 @@ export default function Dashboard({ route }) {
         </div>
       </div>
 
-      {s && <div className="grid cols-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', marginBottom: 16 }}>
+      {s && <div className="grid stats" style={{ marginBottom: 16 }}>
         <div className="card stat-card"><div className="stat-label"><Flame className="ico-sm" />{t('Writing streak')}</div><div className="stat">{s.streak} <span className="small muted">{t(s.streak === 1 ? 'day' : 'days')}</span></div></div>
         <div className="card stat-card"><div className="stat-label"><NotebookPen className="ico-sm" />{t('Entries this year')}</div><div className="stat">{s.entriesYear}</div></div>
         <div className="card stat-card"><div className="stat-label"><Globe2 className="ico-sm" />{t('Countries this year')}</div><div className="stat">{s.countriesYear}</div></div>
