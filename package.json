@@ -1,0 +1,77 @@
+{
+  "name": "personal-log",
+  "version": "0.1.0",
+  "description": "Private, encrypted journal, calendar and travel log. Your data stays on your own PC.",
+  "main": "src/main/main.js",
+  "scripts": {
+    "dev:web": "vite --config web/vite.config.mjs",
+    "build:web": "vite build --config web/vite.config.mjs",
+    "server": "node src/server/index.js",
+    "start": "npm run build:web && electron .",
+    "test": "node --test test/*.test.cjs",
+    "dist": "npm run build:web && electron-builder --win",
+    "build:cities": "node tools/build-cities.cjs",
+    "build:icons": "node tools/make-icons.cjs"
+  },
+  "author": "Personal Log",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@simplewebauthn/server": "^14.2.1",
+    "better-sqlite3-multiple-ciphers": "^13.2.0",
+    "express": "^5.3.0",
+    "imapflow": "^2.15.1",
+    "node-ical": "^0.27.7",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@simplewebauthn/browser": "^14.2.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "all-the-cities": "^3.1.0",
+    "country-state-city": "^3.2.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.4"
+  },
+  "productName": "Personal Log",
+  "private": true,
+  "build": {
+    "appId": "app.personallog.desktop",
+    "productName": "Personal Log",
+    "files": [
+      "src/**/*",
+      "web/dist/**/*",
+      "resources/**/*",
+      "build/icon.png",
+      "package.json",
+      "!node_modules/better-sqlite3-multiple-ciphers/{deps,src}/**"
+    ],
+    "asarUnpack": [
+      "**/*.node"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true
+    },
+    "npmRebuild": false
+  }
+}
