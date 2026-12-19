@@ -9,7 +9,7 @@ import { Card, Flag, Empty, SyncNow } from '../components/ui.jsx';
 import EntryEditor, { MOODS } from '../components/EntryEditor.jsx';
 import LocationForm from '../components/LocationForm.jsx';
 import EventForm from '../components/EventForm.jsx';
-import { entryTitle, entryLabel, titlesOn } from '../entries.js';
+import { entryTitle, entryLabel, titlesOn, isHome } from '../entries.js';
 
 function greeting(name) {
   const h = new Date().getHours();
@@ -108,7 +108,7 @@ export default function Dashboard({ route }) {
           {!data?.locations?.length ? <Empty>{t('No places yet.')}<button className="btn soft sm" onClick={() => openQuick('checkin')}><Navigation className="ico-sm" />{t("I'm here")}</button></Empty> : <>
             <ul className="vtl">{data.locations.map(l => (
               <li key={l.id} onClick={() => setEdit({ type: 'place', item: l })}>
-                <div className="place-name">{l.name} <Flag cc={l.cc} /></div>
+                <div className="place-name">{l.name} <Flag cc={l.cc} />{isHome(l, profile) && <span className="pill">{t('Home')}</span>}</div>
                 <div className="place-meta">{[l.arrived && (l.departed ? `${l.arrived}–${l.departed}` : l.arrived), l.region, l.country].filter(Boolean).join(' · ')}</div>
                 {l.note && <div className="small muted">{l.note}</div>}
               </li>))}</ul>

@@ -6,9 +6,10 @@ import { useApp } from '../context.js';
 import { useData, changed } from '../useData.js';
 import { fmtDay, today, addDays } from '../dates.js';
 import LocationForm from '../components/LocationForm.jsx';
+import { isHome } from '../entries.js';
 
 export default function Locations() {
-  const { openQuick } = useApp();
+  const { openQuick, profile } = useApp();
   const [year, setYear] = useState('');
   const [edit, setEdit] = useState(null);
   const { data: stats } = useData(() => api.get('/api/stats/travel' + (year ? '?year=' + year : '')), [year]);
@@ -47,7 +48,7 @@ export default function Locations() {
                 <div className="small muted">{fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</div>
                 <div className="timeline" style={{ marginTop: 4 }}>
                   {byDay[d].map((l, i) => <React.Fragment key={l.id}>{i > 0 && <span className="arrow">→</span>}
-                    <button className="chip" style={{ cursor: 'pointer' }} onClick={() => setEdit({ item: l })} title={[l.region, l.country].filter(Boolean).join(', ')}><Flag cc={l.cc} /> {l.name}{l.arrived && <span className="muted small">{l.arrived}</span>}</button>
+                    <button className="chip" style={{ cursor: 'pointer' }} onClick={() => setEdit({ item: l })} title={[l.region, l.country].filter(Boolean).join(', ')}><Flag cc={l.cc} /> {l.name}{isHome(l, profile) && <span className="pill">{t('Home')}</span>}{l.arrived && <span className="muted small">{l.arrived}</span>}</button>
                   </React.Fragment>)}
                 </div>
               </li>))}</ul>)}
@@ -59,7 +60,7 @@ export default function Locations() {
               <div key={c.cc} className="barrow"><span><Flag cc={c.cc} /> {c.country}</span><div className="track"><div className="fill" style={{ width: `${(c.days / maxDays) * 100}%` }} /></div><span className="small muted">{c.days}d</span></div>))}</div>)}
           <h2 style={{ marginTop: 18 }}>{t('Most visited cities')}</h2>
           <ul className="list">{(stats?.cities || []).slice(0, 15).map(c => (
-            <li key={c.name + c.cc} className="row" style={{ justifyContent: 'space-between' }}><span><Flag cc={c.cc} /> {c.name} <span className="muted small">{c.region}</span></span><span className="small muted">{t('{n} days', { n: c.days })}</span></li>))}</ul>
+            <li key={c.name + c.cc} className="row" style={{ justifyContent: 'space-between' }}><span><Flag cc={c.cc} /> {c.name} <span className="muted small">{c.region}</span></span><span className="small muted">{c.days === 1 ? t('1 day') : t('{n} days', { n: c.days })}</span></li>))}</ul>
         </section>
       </div>
       {edit && <LocationForm initial={edit.item} onClose={() => setEdit(null)} onSaved={changed} />}

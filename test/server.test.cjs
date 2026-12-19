@@ -53,6 +53,11 @@ test('setup, encryption, entries, places, search, sync, export, 2FA', async () =
 
   r = await call('GET', '/api/stats/travel');
   assert.equal(r.data.daysAbroad, 1);
+  await call('PUT', '/api/profile', { homeCity: 'Krakow, Poland', homeCountry: 'PL' }); // home city is not a "visited place"
+  r = await call('GET', '/api/stats/travel');
+  assert.deepEqual(r.data.cities.map(c => c.name), ['Vienna']);
+  r = await call('GET', '/api/stats/summary?today=2026-06-01');
+  assert.equal(r.data.placesYear, 1);
 
   r = await call('GET', '/api/export/markdown');
   assert.match(r.data, /Kraków/);

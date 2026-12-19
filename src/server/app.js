@@ -557,15 +557,21 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     });
   });
 
-  // ----- travel stats -----
+  // ----- travel stats (the home city is not counted as a visited place) -----
+  const foldName = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const homeCityOf = p => { const name = String(p.homeCity || '').split(',')[0].trim(); return name ? { name, cc: String(p.homeCountry || '').toUpperCase() } : null; };
+  const isHomeCity = (c, h) => !!h && foldName(c.name) === foldName(h.name) && (!h.cc || !c.cc || String(c.cc).toUpperCase() === h.cc);
   app.get('/api/stats/travel', (req, res) => {
     const year = String(req.query.year || '');
     const where = year ? "deleted = 0 AND substr(day, 1, 4) = ?" : 'deleted = 0';
     const args = year ? [year] : [];
-    const home = String(kvGet('profile', DEFAULT_PROFILE).homeCountry || '').toUpperCase();
+    const prof = kvGet('profile', DEFAULT_PROFILE);
+    const home = String(prof.homeCountry || '').toUpperCase();
+    const hc = homeCityOf(prof);
     res.json({
+      home: hc,
       countries: db.prepare(`SELECT cc, country, count(DISTINCT day) AS days, min(day) AS first, max(day) AS last FROM locations WHERE ${where} AND cc <> '' GROUP BY cc ORDER BY days DESC`).all(...args),
-      cities: db.prepare(`SELECT name, region, country, cc, count(DISTINCT day) AS days, max(day) AS last FROM locations WHERE ${where} GROUP BY name, cc ORDER BY days DESC LIMIT 200`).all(...args),
+      cities: db.prepare(`SELECT name, region, country, cc, count(DISTINCT day) AS days, max(day) AS last FROM locations WHERE ${where} GROUP BY name, cc ORDER BY days DESC LIMIT 201`).all(...args).filter(c => !isHomeCity(c, hc)).slice(0, 200),
       daysLogged: db.prepare(`SELECT count(DISTINCT day) AS n FROM locations WHERE ${where}`).get(...args).n,
       daysAbroad: home ? db.prepare(`SELECT count(DISTINCT day) AS n FROM locations WHERE ${where} AND cc <> '' AND cc <> ?`).get(...args, home).n : null,
       years: db.prepare("SELECT DISTINCT substr(day, 1, 4) AS y FROM locations WHERE deleted = 0 ORDER BY y DESC").all().map(r => r.y),
@@ -583,7 +589,7 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
       streak,
       entriesYear: db.prepare("SELECT count(*) n FROM entries WHERE deleted = 0 AND substr(day, 1, 4) = ?").get(year).n,
       countriesYear: db.prepare("SELECT count(DISTINCT cc) n FROM locations WHERE deleted = 0 AND cc <> '' AND substr(day, 1, 4) = ?").get(year).n,
-      placesYear: db.prepare("SELECT count(DISTINCT name || cc) n FROM locations WHERE deleted = 0 AND substr(day, 1, 4) = ?").get(year).n,
+      placesYear: db.prepare("SELECT DISTINCT name, cc FROM locations WHERE deleted = 0 AND substr(day, 1, 4) = ?").all(year).filter(c => !isHomeCity(c, homeCityOf(kvGet('profile', DEFAULT_PROFILE)))).length,
     });
   });
 

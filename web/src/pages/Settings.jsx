@@ -8,6 +8,8 @@ import EmailSettings from './EmailSettings.jsx';
 import Modal from '../components/Modal.jsx';
 import { Switch, SyncNow } from '../components/ui.jsx';
 import { applyTheme } from '../theme.js';
+import PlacePicker from '../components/PlacePicker.jsx';
+import { Home as HomeIcon } from 'lucide-react';
 
 const SECTIONS = [
   ['profile', 'Profile and appearance'], ['calendars', 'Calendars'], ['email', 'Email'], ['devices', 'Phone and work PC'],
@@ -46,7 +48,10 @@ function Profile() {
       </div>
       <div className="row">
         <div className="field" style={{ flex: 1 }}><label>{t('Language')}</label><select value={p.language || 'en'} onChange={e => set('language', e.target.value)}>{languages.map(l => <option key={l.code} value={l.code} disabled={!l.ready}>{l.name}{l.ready ? '' : ' ' + t('(coming soon)')}</option>)}</select></div>
-        <div className="field" style={{ flex: 1 }}><label>{t('Home country code (e.g. PL)')}</label><input type="text" maxLength={2} value={p.homeCountry || ''} onChange={e => set('homeCountry', e.target.value.toUpperCase())} /></div>
+        <div className="field" style={{ flex: 1 }}><label>{t('Home')}</label>
+          {p.homeCity ? <div className="row"><span className="chip"><HomeIcon className="ico-sm" />{p.homeCity}<span className="pill">{t('Home')}</span></span><button type="button" className="btn ghost sm" onClick={() => setP(x => ({ ...x, homeCity: '', homeCountry: '' }))}>{t('Change')}</button></div>
+            : <PlacePicker placeholder={t('Your home city')} onPick={c => setP(x => ({ ...x, homeCity: [c.name, c.country].filter(Boolean).join(', '), homeCountry: c.cc }))} />}
+          <div className="xs faint" style={{ marginTop: 4 }}>{t('Marked as Home, left out of place stats, and used to count days abroad.')}</div></div>
       </div>
       <div className="row">
         <div className="field" style={{ flex: 1 }}><label>{t('Theme')}</label><div className="seg">{[['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => <button key={v} type="button" className={(p.theme || 'system') === v ? 'active' : ''} onClick={() => set('theme', v)}>{t(l)}</button>)}</div></div>

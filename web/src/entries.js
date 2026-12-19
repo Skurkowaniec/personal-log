@@ -8,3 +8,8 @@ export function entryLabel(e, profile, max = 80) {
   const s = entryTitle(e, profile) || firstLine(e.body ?? e.preview ?? e.snippet);
   return s ? (s.length > max ? s.slice(0, max - 1) + '…' : s) : t('Journal entry');
 }
+
+// Home city from the profile ("Kraków, Poland" + "PL"); it is shown as Home and left out of place stats.
+const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+export const homeName = profile => String(profile?.homeCity || '').split(',')[0].trim();
+export const isHome = (place, profile) => !!homeName(profile) && fold(place?.name) === fold(homeName(profile)) && (!profile?.homeCountry || !place?.cc || place.cc.toUpperCase() === profile.homeCountry.toUpperCase());
