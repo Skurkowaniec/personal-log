@@ -298,3 +298,13 @@ code { font: 500 .85em ui-monospace, 'Cascadia Code', Consolas, monospace; backg
 }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
 .dot.off { background: var(--text-3); }
+/* cities at the top of a calendar day */
+.cities { display: flex; flex-direction: column; gap: 1px; font-size: .72rem; font-weight: 600; color: var(--accent-text); margin: 2px 0 5px; min-width: 0; }
+.cities .city { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+.cities .city .nm { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cities .city > :first-child { flex: none; }
+.cities .more { color: var(--text-3); font-weight: 500; }
+.cities.wrap { flex-direction: row; flex-wrap: wrap; gap: 4px 10px; font-size: .8rem; }
+.month .num + .cities { margin-top: -2px; }
+.hours .head .cities { margin-top: 6px; }
+@media (max-width: 780px) { .month .cities { font-size: .6rem; } .month .cities .flag { display: none; } }

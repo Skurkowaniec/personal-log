@@ -74,7 +74,7 @@ export default function CalendarPage({ route }) {
             return (
               <div key={d} className={'cell' + (d.slice(0, 7) !== anchor.slice(0, 7) ? ' other' : '') + (d === today() ? ' today' : '')} onClick={() => openDay(d)}>
                 <span className="num">{+d.slice(8)}</span>
-                <span className="flags" title={info.locations.map(l => l.name).join(' → ')}>{ccs(info).slice(0, 3).map(c => <Flag key={c} cc={c} />)}</span>
+                <Cities locations={info.locations} />
                 {info.entries.length > 0 && <div className="evchip entry">{info.entries[0].title || t('Journal entry')}{info.entries.length > 1 ? ` +${info.entries.length - 1}` : ''}</div>}
                 {info.events.slice(0, 3).map(ev => <div key={ev.id + d} className={'evchip' + (ev.all_day ? ' solid' : '')} style={{ '--c': ev.color }}>{!ev.all_day && <b style={{ fontWeight: 600 }}>{timeOf(ev.start)} </b>}{ev.title}</div>)}
                 {info.events.length > 3 && <div className="xs faint">+{info.events.length - 3} {t('more')}</div>}
@@ -105,6 +105,18 @@ export default function CalendarPage({ route }) {
   );
 }
 
+// The day's cities in order, shown at the top of each day (repeat visits collapsed).
+function Cities({ locations, wrap, max = 3 }) {
+  const list = [];
+  for (const l of locations || []) if (!list.length || list[list.length - 1].name !== l.name) list.push(l);
+  if (!list.length) return null;
+  return (
+    <div className={'cities' + (wrap ? ' wrap' : '')} title={list.map(l => l.name).join(' → ')}>
+      {(wrap ? list : list.slice(0, max)).map(l => <span key={l.id} className="city"><Flag cc={l.cc} /><span className="nm">{l.name}</span></span>)}
+      {!wrap && list.length > max && <span className="more">+{list.length - max}</span>}
+    </div>);
+}
+
 function HourGrid({ days, byDay, onEvent, onDay, single, ccs }) {
   const px = HOUR();
   const hours = Array.from({ length: 24 }, (_, h) => h);
@@ -120,8 +132,8 @@ function HourGrid({ days, byDay, onEvent, onDay, single, ccs }) {
         {days.map(d => {
           const info = byDay[d] || { events: [], entries: [], locations: [] };
           return <div key={d} className={'head' + (d === today() ? ' today' : '')} onClick={() => !single && onDay(d)}>
-            <div className="row between"><div><div className="w">{fmtDay(d, { weekday: 'short' })}</div><div className="d">{+d.slice(8)}</div></div>
-              <span className="row" style={{ gap: 2 }}>{ccs(info).map(c => <Flag key={c} cc={c} />)}</span></div>
+            <div><div className="w">{fmtDay(d, { weekday: 'short' })}</div><div className="d">{+d.slice(8)}</div></div>
+            <Cities locations={info.locations} wrap={single} />
             {info.events.filter(e => e.all_day).map(ev => <div key={ev.id} className="evchip solid" style={{ '--c': ev.color, marginTop: 4 }} onClick={e => { e.stopPropagation(); onEvent(ev); }}>{ev.title}</div>)}
             {info.entries.length > 0 && <div className="evchip entry" style={{ marginTop: 4 }}>{info.entries.length === 1 ? (info.entries[0].title || t('Journal entry')) : t('{n} entries', { n: info.entries.length })}</div>}
           </div>;
