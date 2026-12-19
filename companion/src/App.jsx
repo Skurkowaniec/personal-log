@@ -32,7 +32,7 @@ function Onboarding({ onPaired }) {
   const [skipInstall, setSkipInstall] = useState(!isIOS || standalone);
   const go = async c => {
     setErr(''); setBusy(true);
-    try { await pairWithCode(c || code); history.replaceState(null, '', '/'); onPaired(); }
+    try { await pairWithCode(c || code); history.replaceState(null, '', location.pathname); onPaired(); }
     catch (e) { setErr(e.offline ? 'No connection. Try again when you are online.' : e.message); } finally { setBusy(false); }
   };
   const fmt = v => { const n = normCode(v).slice(0, 10); return n.length > 5 ? n.slice(0, 5) + '-' + n.slice(5) : n; };
@@ -91,7 +91,7 @@ function Scanner({ onClose, onCode }) {
 function Main({ onUnpair }) {
   const [tab, setTab] = useState('today');
   const [snap, setSnap] = useState(null);
-  const [homeSeen, setHomeSeen] = useState(null);
+  const [conn, setConn] = useState('connecting'); // connecting | online | home-off | offline
   const [online, setOnline] = useState(navigator.onLine);
   const [pending, setPending] = useState(outbox());
   const [sheet, setSheet] = useState(new URLSearchParams(location.search).get('a'));
@@ -100,8 +100,11 @@ function Main({ onUnpair }) {
 
   const refresh = useCallback(async () => {
     try { await flush(); } catch {}
-    try { const r = await fetchSnapshot(); setSnap(r.snapshot); setHomeSeen(r.homeSeen); setOnline(true); }
-    catch (e) { if (e.status === 401) { say('This device was disconnected from the home PC.'); onUnpair(); } else setOnline(false); }
+    try { setSnap(await fetchSnapshot()); setConn('online'); setOnline(true); }
+    catch (e) {
+      if (e.status === 401) { say('This device was disconnected from the home PC.'); onUnpair(); return; }
+      if (e.offline) { setConn('offline'); setOnline(false); } else { setConn('home-off'); setOnline(true); }
+    }
   }, [onUnpair]);
   useEffect(() => {
     refresh();
@@ -109,21 +112,21 @@ function Main({ onUnpair }) {
     const onOut = () => setPending(outbox());
     const id = setInterval(() => document.visibilityState === 'visible' && refresh(), 30000);
     document.addEventListener('visibilitychange', onVis); window.addEventListener('online', refresh); window.addEventListener('plc-outbox', onOut);
-    if (location.search) history.replaceState(null, '', '/');
+    if (location.search) history.replaceState(null, '', location.pathname);
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('online', refresh); window.removeEventListener('plc-outbox', onOut); };
   }, [refresh]);
   useEffect(() => { if (snap?.profile && !localStorage.getItem('plc-theme-own')) applyTheme(snap.profile.theme || 'system', snap.profile.accent); }, [snap?.profile?.theme, snap?.profile?.accent]);
 
   const saved = async (kind, item, msg) => { await queue(kind, item); say(msg); setTimeout(refresh, 1500); };
-  const homeOnline = homeSeen && Date.now() - homeSeen < 5 * 60000;
-  const ctx = { snap, pending, refresh, open: setSheet, say };
+  const homeOnline = conn === 'online';
+  const ctx = { snap, pending, refresh, open: setSheet, say, conn };
 
   return (
     <div className="c-shell">
       <div className="c-top">
         <div className="brand" style={{ padding: 0 }}><span className="logo"><BookOpen className="ico-sm" /></span>{snap?.profile?.appName || 'Personal Log'}</div>
         <button className="c-status" onClick={refresh} title="Refresh">
-          <span className={'dot' + (homeOnline ? '' : ' off')} />{!online ? 'Offline' : homeOnline ? 'Home PC online' : `Home PC seen ${ago(homeSeen)}`}
+          <span className={'dot' + (homeOnline ? '' : ' off')} />{conn === 'connecting' ? 'Connecting…' : !online ? 'Offline' : homeOnline ? 'Home PC connected' : 'Home PC is off'}
           {pending.length > 0 && <span className="sending">· {pending.length} to send</span>}
         </button>
       </div>
@@ -144,14 +147,14 @@ function Main({ onUnpair }) {
         <button className="c-big-btn" onClick={() => setSheet('entry')}><span className="ic"><NotebookPen className="ico" /></span><div><div className="title">New entry</div><div className="xs faint">Write what you did</div></div></button>
         <button className="c-big-btn" onClick={() => setSheet('checkin')}><span className="ic"><Navigation className="ico" /></span><div><div className="title">I'm here</div><div className="xs faint">Log this city with your location</div></div></button>
       </Modal>}
-      {sheet === 'entry' && <EntrySheet onClose={() => setSheet(null)} onSave={item => saved('entry', item, online ? 'Sent to your home PC' : 'Saved; it will be sent when you are online')} />}
+      {sheet === 'entry' && <EntrySheet onClose={() => setSheet(null)} onSave={item => saved('entry', item, homeOnline ? 'Sent to your home PC' : 'Saved here; it will be sent when your home PC is on')} />}
       {sheet === 'checkin' && <CheckinSheet onClose={() => setSheet(null)} onSave={item => saved('location', item, `Checked in: ${item.name}`)} />}
       {toast && <div className="toast" style={{ bottom: 100 }}>{toast}</div>}
     </div>
   );
 }
 
-function Today({ snap, pending, open }) {
+function Today({ snap, pending, open, conn }) {
   const d = today();
   const entries = (snap?.entries || []).filter(e => e.day === d);
   const places = (snap?.locations || []).filter(l => l.day === d);
@@ -184,7 +187,7 @@ function Today({ snap, pending, open }) {
           {entries.map(e => <div key={e.id} className="entry-card"><div className="title">{e.mood} {e.title || 'Entry'}</div><div className="preview" style={{ WebkitLineClamp: 6 }}>{e.body}</div></div>)}
         </>}
       </Card>
-      {!snap && <div className="note">Your recent history appears here once your home PC has been online with the companion turned on.</div>}
+      {!snap && conn !== 'connecting' && <div className="note">Your recent history shows here while your home PC is on with Personal Log open. You can still write and check in; it is sent automatically later.</div>}
     </div>
   );
 }

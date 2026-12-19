@@ -1,74 +1,120 @@
-// Pairing, encrypted outbox and snapshot access for the companion app.
-// Stored on this device: the pairing (relay address, mailbox, device token, key) and
-// entries not yet sent, already encrypted. Your journal itself is never stored here.
-import { importKey, encryptJson, decryptJson, codeHash, codeKey, normCode, randomId } from './e2e.js';
+// Pairing, encrypted outbox and live access to the home PC for the companion app.
+// The home PC is reached through a temporary tunnel address that changes whenever it restarts.
+// The current address is published, encrypted, to a beacon (ntfy.sh); this app looks it up again
+// automatically whenever the saved address stops answering. Nothing to set up, no accounts.
+// Stored on this device: the pairing and entries not yet sent (encrypted). Your journal is never stored here.
+import { importKey, encryptJson, decryptJson, normCode, randomId } from './e2e.js';
 
 const PAIR = 'plc-pairing', OUT = 'plc-outbox';
-let keyObj = null;
-
 export const pairing = () => { try { return JSON.parse(localStorage.getItem(PAIR) || 'null'); } catch { return null; } };
-const key = async () => (keyObj ||= await importKey(pairing().key));
+const savePairing = p => localStorage.setItem(PAIR, JSON.stringify(p));
 
-async function relay(method, path, body, auth = true) {
-  const p = pairing();
-  const base = p?.relay || location.origin;
+const enc = new TextEncoder();
+const sha = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+const fail = (msg, extra = {}) => Object.assign(new Error(msg), extra);
+
+// ----- finding the home PC -----
+async function beaconGet(beacon, topic, keyRaw) {
   let res;
-  try {
-    res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(auth && p ? { authorization: 'Bearer ' + p.token } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  } catch { const e = new Error('offline'); e.offline = true; throw e; }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) { const e = new Error(data.error || `Error ${res.status}`); e.status = res.status; throw e; }
+  try { res = await fetch(`${beacon.replace(/\/$/, '')}/${topic}/json?poll=1&since=13h`, { cache: 'no-store' }); }
+  catch { throw fail('offline', { offline: true }); }
+  if (!res.ok) throw fail('Could not look up your home PC (' + res.status + ')');
+  const key = await importKey(keyRaw);
+  let best = null;
+  for (const line of (await res.text()).split('\n')) {
+    try {
+      const m = JSON.parse(line);
+      if (m.event !== 'message' || !m.message) continue;
+      const v = await decryptJson(key, m.message.trim());
+      if (v.url && (!best || v.at > best.at)) best = v;
+    } catch {}
+  }
+  return best;
+}
+async function homeLookup(p) {
+  return beaconGet(p.beacon, 'pl-' + hex(await sha('pl-beacon-topic:' + p.secret)).slice(0, 40), await sha('pl-beacon-key:' + p.secret));
+}
+async function post(url, path, body) {
+  let res;
+  try { res = await fetch(url + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' }); }
+  catch { throw fail('unreachable', { unreachable: true }); }
+  const data = await res.json().catch(() => null);
+  // Cloudflare answers 502/530 (or an HTML page) when an old tunnel address is gone.
+  if (!data || res.status === 502 || res.status === 530) throw fail('unreachable', { unreachable: true });
+  if (!res.ok) throw fail(data.error || `Error ${res.status}`, { status: res.status });
   return data;
 }
 
+// ----- pairing -----
 export async function pairWithCode(code) {
   const c = normCode(code);
   if (c.length !== 10) throw new Error('The code has 10 letters and numbers');
-  const { blob } = await relay('GET', `/api/pair/${await codeHash(c)}`, null, false);
+  const keyRaw = await sha('pl-pair-key:' + c);
+  const beacon = (window.PL_BEACON || 'https://ntfy.sh');
+  const found = await beaconGet(beacon, 'pl-' + hex(await sha('pl-pair-topic:' + c)).slice(0, 40), keyRaw);
+  if (!found) throw new Error('That code was not found. Check it, and make sure Personal Log is open on your home PC.');
+  let r;
+  try { r = await post(found.url, '/c/pair', { pairId: hex(await sha('pl-pair-id:' + c)).slice(0, 40) }); }
+  catch (e) { if (e.unreachable) throw new Error('Your home PC is not answering. Is Personal Log open there?'); throw e; }
   let bundle;
-  try { bundle = await decryptJson(await codeKey(c), blob); } catch { throw new Error('That code does not match'); }
-  localStorage.setItem(PAIR, JSON.stringify({ ...bundle, pairedAt: new Date().toISOString() }));
-  keyObj = null;
+  try { bundle = await decryptJson(await importKey(keyRaw), r.blob); } catch { throw new Error('That code does not match'); }
+  savePairing({ ...bundle, url: bundle.url || found.url, pairedAt: new Date().toISOString() });
   return bundle;
 }
-export function unpair() { localStorage.removeItem(PAIR); localStorage.removeItem(OUT); keyObj = null; }
+export function unpair() { localStorage.removeItem(PAIR); localStorage.removeItem(OUT); }
+
+// One encrypted request to the home PC. Re-finds the home PC automatically if its address changed.
+let rpcKey = null, rpcFor = null;
+export async function rpc(op, args) {
+  const p = pairing();
+  if (!p) throw fail('Not paired', { status: 401 });
+  if (rpcFor !== p.secret) { rpcKey = await importKey(await sha('pl-rpc-key:' + p.secret)); rpcFor = p.secret; }
+  const body = { d: p.deviceId, blob: await encryptJson(rpcKey, { token: p.token, op, args, ts: Date.now() }) };
+  const attempt = async url => decryptJson(rpcKey, (await post(url, '/c/rpc', body)).blob);
+  if (p.url) {
+    try { return await attempt(p.url); } catch (e) { if (!e.unreachable) throw e; }
+  }
+  if (!navigator.onLine) throw fail('offline', { offline: true });
+  const found = await homeLookup(p);
+  if (!found) throw fail('home offline', { homeOffline: true });
+  if (found.url !== p.url) savePairing({ ...pairing(), url: found.url });
+  try { return await attempt(found.url); }
+  catch (e) { if (e.unreachable) throw fail('home offline', { homeOffline: true, lastSeen: found.at }); throw e; }
+}
 
 // ----- outbox (encrypted at rest) -----
 export const outbox = () => { try { return JSON.parse(localStorage.getItem(OUT) || '[]'); } catch { return []; } };
 const saveOut = list => { localStorage.setItem(OUT, JSON.stringify(list)); window.dispatchEvent(new Event('plc-outbox')); };
+let outKey = null;
+const boxKey = async () => (outKey ||= await importKey(await sha('pl-outbox-key:' + pairing().secret)));
 export async function queue(kind, item) {
   const record = { id: item.id || crypto.randomUUID(), ...item, source: 'phone', updated_at: new Date().toISOString() };
-  const msgId = randomId(16);
-  const blob = await encryptJson(await key(), { kind, item: record });
-  // keep a tiny, non-sensitive marker so the UI can show "sending" without decrypting
-  saveOut([...outbox(), { id: msgId, blob, kind, day: record.day, at: record.updated_at }]);
+  const blob = await encryptJson(await boxKey(), { kind, item: record });
+  saveOut([...outbox(), { id: randomId(16), blob, kind, day: record.day, at: record.updated_at }]);
   flush().catch(() => {});
   return record;
 }
 let flushing = false;
 export async function flush() {
-  if (flushing || !pairing()) return 0;
+  if (flushing || !pairing() || !outbox().length) return 0;
   flushing = true;
-  let sent = 0;
   try {
-    for (const m of outbox()) {
-      await relay('POST', `/api/box/${pairing().box}/inbox`, { id: m.id, blob: m.blob });
-      saveOut(outbox().filter(x => x.id !== m.id));
-      sent++;
-    }
+    const list = outbox();
+    const items = await Promise.all(list.map(async m => decryptJson(await boxKey(), m.blob)));
+    await rpc('push', { items });
+    const sent = new Set(list.map(m => m.id));
+    saveOut(outbox().filter(x => !sent.has(x.id)));
+    return list.length;
   } finally { flushing = false; }
-  return sent;
 }
 // Decrypted only in memory.
-export async function fetchSnapshot() {
-  const r = await relay('GET', `/api/box/${pairing().box}/snapshot`);
-  return { snapshot: r.blob ? await decryptJson(await key(), r.blob) : null, homeSeen: r.homeSeen, updated: r.updated };
-}
+export const fetchSnapshot = () => rpc('snapshot');
 
 // Nearest city from a compact offline list (cities over 15,000 people).
 let cities = null;
 export async function nearestCity(lat, lon) {
-  cities ||= await (await fetch('/cities-small.json')).json();
+  cities ||= await (await fetch('cities-small.json')).json();
   const k = Math.cos(lat * Math.PI / 180);
   let best = null, bd = Infinity;
   for (const c of cities) { const d = (c[3] - lat) ** 2 + ((c[4] - lon) * k) ** 2; if (d < bd) { bd = d; best = c; } }

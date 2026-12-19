@@ -296,3 +296,5 @@ code { font: 500 .85em ui-monospace, 'Cascadia Code', Consolas, monospace; backg
   .kbd-hint { display: none; }
   .mood-btn { width: 30px; }
 }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+.dot.off { background: var(--text-3); }

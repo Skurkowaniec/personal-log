@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { t, languages, setLanguage } from '../i18n.js';
 import { useApp } from '../context.js';
@@ -121,6 +121,7 @@ function Calendars() {
 function Devices() {
   const { toast } = useApp();
   const { data: c, reload } = useData(() => api.get('/api/companion'), []);
+  useEffect(() => { if (!c?.enabled || c.state === 'online') return; const id = setTimeout(reload, 2500); return () => clearTimeout(id); }, [c]);
   const [pairing, setPairing] = useState(null);
   const [name, setName] = useState('My iPhone');
   const [busy, setBusy] = useState(false);
@@ -131,9 +132,10 @@ function Devices() {
       <section className="card stack">
         <div className="card-head" style={{ marginBottom: 0 }}><h2>{t('Companion app')}</h2>
           <Switch checked={c?.enabled} disabled={busy} onChange={on => run(async () => { if (on) await api.post('/api/companion/enable'); else if (confirm(t('Turn off the companion? All connected devices will be disconnected.'))) await api.post('/api/companion/disable'); reload(); })} /></div>
-        <p className="small muted">{t('Use Personal Log on your iPhone, Android phone or work PC browser. Nothing to install on the home PC and no network setup: devices talk to this PC through an encrypted relay.')}</p>
-        <div className="note">{t('End-to-end encrypted: the relay only passes on scrambled data. Your journal stays on this PC; devices can write new entries and view the last 60 days while online.')}</div>
-        {c?.enabled && <div className="xs faint">{c.lastError ? <span className="danger">{t('Relay problem: {e}', { e: c.lastError })}</span> : c.lastPoll ? t('Last checked {d}', { d: new Date(c.lastPoll).toLocaleTimeString() }) : t('Connecting…')}</div>}
+        <p className="small muted">{t('Use Personal Log on your iPhone, Android phone or work PC browser. No accounts and no network setup: while Personal Log is open here, your devices find this PC by themselves.')}</p>
+        <div className="note">{t('End-to-end encrypted: the connection only carries scrambled data. Your journal stays on this PC. Devices can write entries any time (they are sent when this PC is on) and view the last 60 days while it is on.')}</div>
+        {c?.enabled && <div className="row small"><span className={'dot' + (c.state === 'online' ? '' : ' off')} />{c.state === 'online' ? t('Reachable by your devices') : c.state === 'error' ? <span className="danger">{c.lastError}</span> : t('Connecting…')}
+          {c.state === 'online' && c.lastError && <span className="xs danger">{c.lastError}</span>}</div>}
         {err && <div className="danger small">{err}</div>}
       </section>
       <section className="card stack">
@@ -152,7 +154,7 @@ function Devices() {
           <img src={pairing.qr} alt="QR code" className="qr" />
           <div className="stack grow" style={{ minWidth: 220 }}>
             <div className="install-steps small">
-              <div><b>1.</b> {t('On your phone, scan this QR code with the camera (or open {url} on the work PC).', { url: pairing.link.split('/#')[0] })}</div>
+              <div><b>1.</b> {t('On your phone, scan this QR code with the camera (or open {url} on the work PC).', { url: pairing.companionUrl })}</div>
               <div><b>2.</b> {t('iPhone: tap Share, then Add to Home Screen, and open the app from there. Android: tap Install.')}</div>
               <div><b>3.</b> {t('Enter this code:')}</div>
             </div>

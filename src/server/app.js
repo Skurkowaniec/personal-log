@@ -13,7 +13,7 @@ const calendar = require('./calendar');
 const backup = require('./backup');
 const totp = require('./totp');
 const email = require('./email');
-const { createRelay } = require('./relay');
+const { createLink } = require('./link');
 const QRCode = require('qrcode');
 const wa = require('@simplewebauthn/server');
 
@@ -49,11 +49,11 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     db = open(dbFile, key);
     master = key;
     startTimers();
-    relay.start();
+    link.start();
   }
   function lock() {
     stopTimers();
-    relay.stop();
+    link.stop();
     if (db) { try { db.close(); } catch {} }
     db = null; master = null; sessions.clear();
   }
@@ -158,11 +158,12 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     return { ok: true };
   }
 
-  // ---------- companion relay ----------
-  const relay = createRelay({
-    getConfig: () => (db ? kvGet('relay', null) : null),
-    setConfig: c => db && (c ? kvSet('relay', c) : db.prepare("DELETE FROM kv WHERE key = 'relay'").run()),
-    applyMessage: (msg, device) => {
+  // ---------- companion app link (quick tunnel + beacon, no accounts) ----------
+  const link = createLink({
+    getConfig: () => (db ? kvGet('link', null) : null),
+    setConfig: c => db && kvSet('link', c),
+    getPort: () => settings.port,
+    applyMessage: (msg) => {
       const src = 'phone';
       if (msg.kind === 'entry') { const r = cleanEntry({ ...msg.item, source: msg.item.source || src }); if (r.day) upsert('entries', r, msg.item.updated_at); }
       else if (msg.kind === 'location') { const r = cleanLocation({ ...msg.item, source: msg.item.source || src }); if (r.day && r.name) upsert('locations', r, msg.item.updated_at); }
@@ -189,6 +190,13 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
   app.disable('x-powered-by');
   app.use(express.json({ limit: '25mb' }));
   app.use(express.text({ type: ['text/calendar', 'text/plain'], limit: '25mb' }));
+  // Requests that arrive through the internet tunnel may only use the encrypted companion endpoints.
+  app.use((req, res, next) => {
+    const viaTunnel = req.headers['cf-connecting-ip'] || /trycloudflare\.com$/i.test(String(req.headers.host || '').split(':')[0]);
+    if (viaTunnel && !req.path.startsWith('/c/')) return res.status(404).json({ error: 'Not found' });
+    next();
+  });
+  app.use('/c', (req, res, next) => (db ? next() : (req.path === '/ping' ? res.json({ ok: true, app: 'personal-log', ready: false }) : res.status(503).set('Access-Control-Allow-Origin', '*').json({ error: 'Your journal is locked on the home PC' }))), link.routes(express));
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -728,16 +736,13 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     for (const t of [...sessions.keys()]) if (t !== keep) sessions.delete(t);
     res.json({ ok: true });
   });
-  app.get('/api/companion', async (req, res) => res.json({ ...relay.status(), devices: relay.status().enabled ? await relay.devices() : [] }));
-  app.post('/api/companion/enable', async (req, res) => {
-    try { res.json(await relay.enable(req.body?.url)); } catch (e) { err(res, 502, 'Could not reach the relay: ' + e.message); }
-  });
-  app.post('/api/companion/disable', async (req, res) => { await relay.disable(); res.json({ ok: true }); });
+  app.get('/api/companion', (req, res) => res.json(link.status()));
+  app.post('/api/companion/enable', (req, res) => res.json(link.enable()));
+  app.post('/api/companion/disable', (req, res) => { link.disable(); res.json({ ok: true }); });
   app.post('/api/companion/pair', async (req, res) => {
-    try { res.json(await relay.pair(String(req.body?.name || 'My phone').slice(0, 60))); } catch (e) { err(res, 502, e.message); }
+    try { res.json(await link.pair(String(req.body?.name || 'My phone').slice(0, 60))); } catch (e) { err(res, 400, e.message); }
   });
-  app.delete('/api/companion/devices/:id', async (req, res) => { await relay.removeDevice(req.params.id); res.json({ ok: true }); });
-  app.post('/api/companion/sync', async (req, res) => { const n = await relay.poll(); await relay.publish(true).catch(() => {}); res.json({ received: n, ...relay.status() }); });
+  app.delete('/api/companion/devices/:id', (req, res) => { link.removeDevice(req.params.id); res.json({ ok: true }); });
 
   app.get('/api/network', (req, res) => {
     const addrs = [];
@@ -770,7 +775,7 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
   }
 
   return {
-    app, listen, lock, relay,
+    app, listen, lock, link,
     get port() { return settings.port; },
     async close() { lock(); if (httpServer) { const h = httpServer; await new Promise(r => { h.close(() => r()); h.closeAllConnections(); }); } },
   };

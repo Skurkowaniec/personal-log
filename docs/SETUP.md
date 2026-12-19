@@ -8,7 +8,7 @@
 
 ## 2. Phone and work PC (companion app)
 
-No network setup. Devices reach the home PC through an end-to-end encrypted relay; the relay only ever stores scrambled data.
+No accounts and no network setup. While Personal Log is open on the home PC, it opens a private encrypted link to the internet by itself, and your devices find it automatically, even after the home PC restarts.
 
 1. On the home PC: **Settings → Phone and work PC**, turn on **Companion app**.
 2. Type a name (e.g. "My iPhone") and click **Connect a device**. A QR code and a 10-character code appear.
@@ -17,9 +17,11 @@ No network setup. Devices reach the home PC through an end-to-end encrypted rela
    **Work PC:** open the address shown under the QR code in any browser and type the code. Nothing to install.
 4. The code works once and expires after 15 minutes; make a new one if needed.
 
-What the companion can do: write entries, check in with GPS ("I'm here"), and browse the last 60 days and upcoming appointments while online.
-Written offline? It waits on the device (encrypted) and is sent automatically. The home PC collects it whenever Personal Log is running.
+What the companion can do: write entries, check in with GPS ("I'm here"), and browse the last 60 days and upcoming appointments while the home PC is on.
+Home PC off, or no signal? Entries wait on the device (encrypted) and are sent automatically next time both are online.
 Disconnect a lost phone in Settings → Phone and work PC.
+
+How it works: the home PC uses a Cloudflare quick tunnel (no account) for a temporary https address, and posts that address, encrypted, to ntfy.sh (no account). Paired devices look it up whenever the old address stops answering. Everything is end-to-end encrypted with keys that only your devices and home PC have.
 
 ## 3. Security key (YubiKey)
 
@@ -42,12 +44,6 @@ Personal Log reads only the date, sender, recipients and subject. It never sends
 
 ---
 
-## For the owner: deploying the relay (one time)
+## For the owner: hosting the companion app
 
-The relay is a Cloudflare Worker in `relay/` that also serves the companion app (`companion/`). Free plan is enough.
-
-1. Create a free account at https://dash.cloudflare.com/sign-up and open **Workers & Pages** once so Cloudflare assigns your `*.workers.dev` subdomain.
-2. Create an API token: https://dash.cloudflare.com/profile/api-tokens → **Create Token** → template **Edit Cloudflare Workers** → Continue → Create. Copy it.
-3. Copy your **Account ID** (Workers & Pages overview, right side).
-4. In GitHub: repository → Settings → Secrets and variables → Actions → **New repository secret**: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-5. Run the **Deploy companion relay (Cloudflare)** workflow (Actions tab). Put the printed URL into `relayUrl` in `package.json` and rebuild the desktop app.
+The companion app is a static web app (`companion/`). `npm run build:companion` produces `companion/dist`, which is published to the public repository `Skurkowaniec.github.io` under `/log/` (GitHub Pages). Its address is `companionUrl` in `package.json`.
