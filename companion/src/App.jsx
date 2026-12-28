@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Home, NotebookPen, CalendarDays, Settings, Plus, MapPin, Navigation, Share, SquarePlus, QrCode, BookOpen, RefreshCw, Search, LogOut, Smartphone, Download, ListTodo, Check } from 'lucide-react';
+import { Home, NotebookPen, CalendarDays, Settings, Plus, MapPin, Navigation, Share, SquarePlus, QrCode, BookOpen, RefreshCw, Search, LogOut, Smartphone, Download, ListTodo, Check, CalendarClock, Plane } from 'lucide-react';
 import jsQR from 'jsqr';
 import { pairing, pairWithCode, unpair, queue, flush, outbox, fetchSnapshot, exportUnsent, pendingItems, cachedTodos, nearbyFromHome, searchFromHome, nearbyOffline, searchOffline } from './store.js';
 import { normCode } from './e2e.js';
 import { applyTheme, getTheme } from '../../web/src/theme.js';
 import Modal from '../../web/src/components/Modal.jsx';
 import { Card, Flag, Empty } from '../../web/src/components/ui.jsx';
+import { KINDS, todoWhen, todoOnDay, todoOverdue, todoAsEvent } from '../../web/src/todo.js';
 
 const MOODS = ['😀', '🙂', '😐', '😕', '😢', '😠', '😴', '🤒'];
 const pad = n => String(n).padStart(2, '0');
@@ -206,7 +207,7 @@ function Today({ snap, open, conn, entries, places, todos, saved }) {
   const dayEntries = entries.filter(e => e.day === d);
   const dayPlaces = places.filter(l => l.day === d);
   const events = (snap?.events || []).filter(e => (e.all_day ? e.start <= d && (e.end ? e.end > d : e.start === d) : toDay(new Date(e.start)) === d));
-  const dueTodos = todos.filter(t => !t.done && (!t.due || t.due <= d)).slice(0, 6);
+  const dueTodos = todos.filter(t => !t.done && todoOnDay(t, d)).slice(0, 6);
   const name = snap?.profile?.name;
   const h = new Date().getHours();
   return (
@@ -257,17 +258,20 @@ function Journal({ entries }) {
   );
 }
 
+const KIND_ICON = { appointment: CalendarClock, trip: Plane };
 function TodoRow({ t, saved }) {
-  const overdue = !t.done && t.due && t.due < today();
+  const overdue = todoOverdue(t, today());
+  const Icon = KIND_ICON[t.kind];
   return (
     <li className="todo-row">
       <button className={'todo-check' + (t.done ? ' on' : '')} aria-label={t.done ? 'Mark as not done' : 'Mark as done'} onClick={() => saved('todo', { ...t, pending: undefined, done: !t.done, done_at: t.done ? null : new Date().toISOString() })}>{t.done && <Check className="ico-sm" />}</button>
-      <div className="grow"><div className={'title' + (t.done ? ' done' : '')}>{t.title}</div>
-        <div className="xs faint">{[t.due && (overdue ? 'Overdue · ' : '') + fmtDay(t.due, { weekday: 'short', day: 'numeric', month: 'short' }), t.note].filter(Boolean).join(' · ')}{t.pending && <> <Pending /></>}</div></div>
+      <div className="grow"><div className={'title' + (t.done ? ' done' : '')}>{Icon && <Icon className="ico-sm kind-ico" />}{t.title}</div>
+        <div className={'xs ' + (overdue ? 'danger' : 'faint')}>{overdue ? 'Overdue · ' : ''}{[todoWhen(t), t.note].filter(Boolean).join(' · ')}{t.pending && <> <Pending /></>}</div></div>
     </li>);
 }
 function Todos({ todos, saved, open }) {
-  const openList = todos.filter(t => !t.done).sort((a, b) => (a.due || '9999') < (b.due || '9999') ? -1 : 1);
+  const key = t => (t.due || '9999') + (t.time || '99');
+  const openList = todos.filter(t => !t.done).sort((a, b) => key(a) < key(b) ? -1 : 1);
   const done = todos.filter(t => t.done);
   return (
     <div className="stack" style={{ gap: 14 }}>
@@ -279,21 +283,36 @@ function Todos({ todos, saved, open }) {
   );
 }
 function TodoSheet({ onClose, onSave }) {
-  const [f, setF] = useState({ title: '', due: '', note: '' });
-  const ok = f.title.trim();
-  const save = () => { onSave({ title: f.title.trim(), due: f.due || null, note: f.note, done: false }); onClose(); };
+  const [f, setF] = useState({ title: '', kind: 'task', due: '', time: '', due_end: '', note: '' });
+  const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const ok = f.title.trim() && (f.kind === 'task' || f.due);
+  const save = () => {
+    onSave({ title: f.title.trim(), kind: f.kind, due: f.due || null, time: f.kind !== 'trip' ? f.time || null : null, due_end: f.kind === 'trip' ? (f.due_end && f.due_end >= f.due ? f.due_end : f.due) : null, note: f.note, done: false });
+    onClose();
+  };
+  const trip = f.kind === 'trip';
   return (
-    <Modal title="New to-do" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ok} onClick={save}>Add</button></>}>
-      <input type="text" autoFocus value={f.title} onChange={e => setF({ ...f, title: e.target.value })} onKeyDown={e => e.key === 'Enter' && ok && save()} placeholder="What needs doing?" />
-      <div className="row"><label className="small muted" style={{ width: 60 }}>Due</label><input type="date" value={f.due} onChange={e => setF({ ...f, due: e.target.value })} style={{ flex: 1 }} /></div>
-      <input type="text" value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="Note (optional)" />
+    <Modal title={trip ? 'New trip' : f.kind === 'appointment' ? 'New appointment' : 'New to-do'} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ok} onClick={save}>Add</button></>}>
+      <div className="seg" style={{ alignSelf: 'flex-start' }}>{KINDS.map(([k, l]) => <button key={k} type="button" className={f.kind === k ? 'active' : ''} onClick={() => set('kind', k)}>{l}</button>)}</div>
+      <input type="text" autoFocus value={f.title} onChange={e => set('title', e.target.value)} onKeyDown={e => e.key === 'Enter' && ok && save()} placeholder={trip ? 'Where to?' : f.kind === 'appointment' ? 'What is the appointment?' : 'What needs doing?'} />
+      <div className="row"><label className="small muted" style={{ width: 60 }}>{trip ? 'From' : 'Date'}</label><input type="date" value={f.due} onChange={e => set('due', e.target.value)} style={{ flex: 1 }} /></div>
+      {trip
+        ? <div className="row"><label className="small muted" style={{ width: 60 }}>To</label><input type="date" value={f.due_end} min={f.due || undefined} onChange={e => set('due_end', e.target.value)} style={{ flex: 1 }} /></div>
+        : <div className="row"><label className="small muted" style={{ width: 60 }}>Hour</label><input type="time" value={f.time} onChange={e => set('time', e.target.value)} style={{ flex: 1 }} /></div>}
+      <input type="text" value={f.note} onChange={e => set('note', e.target.value)} placeholder="Note (optional)" />
     </Modal>
   );
 }
 
-function Agenda({ snap }) {
+const nextDay = d => { const [y, m, dd] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, dd + 1)).toISOString().slice(0, 10); };
+function Agenda({ snap, todos }) {
   const byDay = {};
-  for (const ev of snap?.events || []) { const d = ev.all_day ? ev.start : toDay(new Date(ev.start)); if (d >= today()) (byDay[d] ||= []).push(ev); }
+  const evs = [...(todos || []).filter(t => !t.done && t.due && t.kind && t.kind !== 'task').map(t => todoAsEvent(t, 'var(--accent)')), ...(snap?.events || [])];
+  for (const ev of evs) {
+    if (ev.all_day) { for (let d = ev.start; d < (ev.end || ev.start + 'x'); d = nextDay(d)) if (d >= today()) (byDay[d] ||= []).push(ev); }
+    else { const d = toDay(new Date(ev.start)); if (d >= today()) (byDay[d] ||= []).push(ev); }
+  }
+  for (const d in byDay) byDay[d].sort((a, b) => (b.all_day - a.all_day) || (a.start < b.start ? -1 : 1));
   const days = Object.keys(byDay).sort();
   return (
     <div className="stack" style={{ gap: 14 }}>

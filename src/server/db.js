@@ -68,6 +68,11 @@ const MIGRATIONS = [
   CREATE INDEX todos_open ON todos(done, due);
   CREATE TABLE merged_entries (id TEXT PRIMARY KEY, into_id TEXT NOT NULL, at TEXT NOT NULL);
   `,
+  `
+  ALTER TABLE todos ADD COLUMN time TEXT;
+  ALTER TABLE todos ADD COLUMN kind TEXT NOT NULL DEFAULT 'task';
+  ALTER TABLE todos ADD COLUMN due_end TEXT;
+  `,
 ];
 
 function open(file, masterKey) {

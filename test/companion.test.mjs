@@ -80,6 +80,12 @@ test('pair, send, view, re-find the home PC, block the rest of the API, disconne
     await store.fetchSnapshot();
     assert.equal((await store.cachedTodos()).length, 0);
     assert.ok(!JSON.stringify(Object.fromEntries(ls)).includes('Book flights')); // encrypted at rest
+    const trip = await store.queue('todo', { title: 'Lisbon', kind: 'trip', due: '2027-01-10', due_end: '2027-01-14', done: false });
+    await new Promise(r => setTimeout(r, 300));
+    snap = await store.fetchSnapshot();
+    const got = snap.todos.find(t => t.id === trip.id);
+    assert.equal(got.kind, 'trip'); assert.equal(got.due_end, '2027-01-14');
+    assert.equal((await store.cachedTodos()).find(t => t.id === trip.id).due_end, '2027-01-14');
 
     // nearby places come from the home PC's full list
     const near = await store.nearbyFromHome(36.3423, -5.2492); // Manilva

@@ -10,6 +10,7 @@ import EventForm from '../components/EventForm.jsx';
 import EntryEditor from '../components/EntryEditor.jsx';
 import { go } from '../router.js';
 import { entryTitle, entryLabel, titlesOn } from '../entries.js';
+import { todoAsEvent } from '../todo.js';
 
 const HOUR = () => (matchMedia('(max-width: 780px)').matches ? 40 : 48);
 
@@ -28,11 +29,12 @@ export default function CalendarPage({ route }) {
 
   const { data } = useData(async () => {
     const r = dayRangeIso(range[0], range[1]);
-    const [events, rest] = await Promise.all([
+    const [events, rest, todos] = await Promise.all([
       api.get(`/api/events?from=${r.from}&to=${r.to}&fromDay=${r.fromDay}&toDay=${r.toDay}`),
       api.get(`/api/range?from=${range[0]}&to=${range[1]}`),
+      api.get(`/api/todos/range?from=${range[0]}&to=${range[1]}`).catch(() => []),
     ]);
-    return { events, ...rest };
+    return { events: [...todos.map(x => todoAsEvent(x)), ...events], ...rest };
   }, [range[0], range[1]]);
 
   const byDay = useMemo(() => {
@@ -87,7 +89,7 @@ export default function CalendarPage({ route }) {
 
       {(view === 'week' || view === 'day') && (
         <HourGrid days={view === 'week' ? Array.from({ length: 7 }, (_, i) => addDays(range[0], i)) : [anchor]} byDay={byDay} ccs={ccs}
-          onEvent={ev => setEdit({ type: 'event', item: ev })} onDay={openDay} single={view === 'day'} />)}
+          onEvent={ev => ev.todo ? go('/todos') : setEdit({ type: 'event', item: ev })} onDay={openDay} single={view === 'day'} />)}
 
       {view === 'day' && (
         <div className="grid cols-2" style={{ marginTop: 16 }}>

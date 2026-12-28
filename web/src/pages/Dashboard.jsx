@@ -10,6 +10,7 @@ import EntryEditor, { MOODS } from '../components/EntryEditor.jsx';
 import LocationForm from '../components/LocationForm.jsx';
 import EventForm from '../components/EventForm.jsx';
 import { TodoRow, TodoAdd } from './Todos.jsx';
+import { todoOnDay } from '../todo.js';
 import { entryTitle, entryLabel, titlesOn, isHome } from '../entries.js';
 
 function greeting(name) {
@@ -140,8 +141,8 @@ export default function Dashboard({ route }) {
         </Card>}
 
         <Card title={t('To-do')} icon={ListTodo} action={<a className="small" href="#/todos">{t('All')}</a>}>
-          <TodoAdd />
-          {(() => { const list = (todos?.open || []).filter(x => !x.due || x.due <= day).slice(0, 8);
+          <TodoAdd day={day} />
+          {(() => { const list = (todos?.open || []).filter(x => todoOnDay(x, day)).slice(0, 8);
             return !list.length ? <Empty>{t('Nothing due.')}</Empty> : <ul className="list" style={{ marginTop: 8 }}>{list.map(x => <TodoRow key={x.id} x={x} compact />)}</ul>; })()}
         </Card>
         <Card title={t('Recent')} icon={History} action={<a className="small" href="#/entries">{t('See all')}</a>}>

@@ -379,3 +379,4 @@ img, video, canvas, svg { max-width: 100%; }
   .tabs-line::-webkit-scrollbar { display: none; }
 }
 @media (pointer: coarse), (max-width: 780px) { .composer textarea { font-size: 16px; } }
+.kind-ico { color: var(--accent); vertical-align: -2px; margin-right: 6px; }

@@ -116,7 +116,8 @@ The companion app is hosted at `https://skurkowaniec.github.io/log/` (source in 
 
 ## To-do
 
-- Add to-dos on any device with an optional due date and note; tick them off anywhere.
+- Add to-dos on any device with an optional date, hour and note; tick them off anywhere.
+- Three kinds: **Task**, **Appointment** (date and hour) and **Trip** (from date to date). Appointments and trips also show in the calendar on every device.
 - Today shows what is due; the To-do page lists open ones and those finished in the last 14 days.
 - Open to-dos are kept (encrypted) on the phone and work PC so they work while the home PC is off; finished ones are removed from devices once the home PC has them.
 

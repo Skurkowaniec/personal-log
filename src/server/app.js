@@ -164,7 +164,12 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null, 
   function cleanTodo(b, existing = {}) {
     const due = b.due === null ? null : isDay(b.due) ? b.due : existing.due ?? null;
     const done = b.done !== undefined ? (b.done ? 1 : 0) : (existing.done || 0);
+    const kind = ['task', 'appointment', 'trip'].includes(b.kind) ? b.kind : existing.kind || 'task';
+    const time = kind === 'trip' ? null : b.time === null || b.time === '' ? null : /^\d{2}:\d{2}$/.test(b.time || '') ? b.time : existing.time ?? null;
+    let dueEnd = kind !== 'trip' ? null : b.due_end === null ? null : isDay(b.due_end) ? b.due_end : existing.due_end ?? null;
+    if (dueEnd && due && dueEnd < due) dueEnd = due;
     return {
+      kind, time, due_end: dueEnd,
       id: b.id || existing.id || uuid(),
       title: String(b.title ?? existing.title ?? '').trim().slice(0, 500),
       note: String(b.note ?? existing.note ?? '').slice(0, 10000),
@@ -214,7 +219,7 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null, 
     const p = kvGet('profile', DEFAULT_PROFILE);
     return {
       v: 1, generatedAt: now(),
-      todos: db.prepare("SELECT id, title, note, due, done, done_at, source, updated_at FROM todos WHERE deleted = 0 AND (done = 0 OR done_at >= datetime('now', '-3 days')) ORDER BY done, due IS NULL, due, created_at LIMIT 500").all().map(outTodo),
+      todos: db.prepare("SELECT id, title, note, due, time, kind, due_end, done, done_at, source, updated_at FROM todos WHERE deleted = 0 AND (done = 0 OR done_at >= datetime('now', '-3 days')) ORDER BY done, due IS NULL, due, time, created_at LIMIT 500").all().map(outTodo),
       profile: { name: p.name, appName: p.appName, theme: p.theme, accent: p.accent, weekStart: p.weekStart, homeCountry: p.homeCountry, homeCity: p.homeCity, entryTitles: p.entryTitles !== false },
       entries: db.prepare('SELECT id, day, title, body, mood, tags, source, updated_at FROM entries WHERE deleted = 0 AND day >= ? ORDER BY day DESC, created_at DESC LIMIT 300').all(since).map(outEntry),
       locations: db.prepare('SELECT id, day, name, region, country, cc, arrived, departed, note FROM locations WHERE deleted = 0 AND day >= ? ORDER BY day DESC, coalesce(arrived, created_at) LIMIT 600').all(since),
@@ -581,9 +586,15 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null, 
 
   // ----- to-dos -----
   app.get('/api/todos', (req, res) => {
-    const open = db.prepare('SELECT * FROM todos WHERE deleted = 0 AND done = 0 ORDER BY due IS NULL, due, created_at').all();
+    const open = db.prepare('SELECT * FROM todos WHERE deleted = 0 AND done = 0 ORDER BY due IS NULL, due, time IS NULL, time, created_at').all();
     const done = db.prepare("SELECT * FROM todos WHERE deleted = 0 AND done = 1 AND done_at >= datetime('now', '-14 days') ORDER BY done_at DESC LIMIT 100").all();
     res.json({ open: open.map(outTodo), done: done.map(outTodo) });
+  });
+  // Appointments and trips from the to-do list, for the calendar.
+  app.get('/api/todos/range', (req, res) => {
+    const { from, to } = req.query;
+    if (!isDay(from) || !isDay(to)) return err(res, 400, 'from and to required');
+    res.json(db.prepare("SELECT * FROM todos WHERE deleted = 0 AND kind IN ('appointment', 'trip') AND due IS NOT NULL AND due <= ? AND coalesce(due_end, due) >= ? ORDER BY due, time").all(to, from).map(outTodo));
   });
   app.post('/api/todos', (req, res) => {
     const row = cleanTodo(req.body || {});

@@ -60,6 +60,12 @@ test('setup, encryption, entries, places, search, sync, export, 2FA', async () =
   await call('PUT', '/api/todos/' + todoId, { done: true });
   r = await call('GET', '/api/todos');
   assert.equal(r.data.open.length, 0); assert.equal(r.data.done[0].title, 'Buy tickets');
+  r = await call('POST', '/api/todos', { title: 'Dentist', kind: 'appointment', due: day, time: '15:30' });
+  assert.equal(r.data.time, '15:30');
+  r = await call('POST', '/api/todos', { title: 'Spain', kind: 'trip', due: '2026-05-28', due_end: '2026-06-03', time: '10:00' });
+  assert.equal(r.data.due_end, '2026-06-03'); assert.equal(r.data.time, null);
+  r = await call('GET', '/api/todos/range?from=' + day + '&to=' + day);
+  assert.deepEqual(r.data.map(x => x.title).sort(), ['Dentist', 'Spain']);
 
   r = await call('POST', '/api/sync/push', { entries: [{ id: 'p1', day, title: 'phone', body: 'x', updated_at: new Date().toISOString() }] });
   assert.equal(r.data.entries[0].ok, true);
