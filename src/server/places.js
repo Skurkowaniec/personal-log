@@ -50,4 +50,15 @@ function nearest(lat, lon) {
   return { ...toPlace(rows[best]), distanceKm: Math.round(Math.sqrt(bd) * 111) };
 }
 
-module.exports = { search, nearest, country };
+// The closest few places (a town can sit right next to a bigger one), nearest first.
+function nearby(lat, lon, n = 8) {
+  load();
+  const k = Math.cos(lat * Math.PI / 180), best = [];
+  for (let i = 0; i < rows.length; i++) {
+    const dy = rows[i][3] - lat, dx = (rows[i][4] - lon) * k, d = dy * dy + dx * dx;
+    if (best.length < n || d < best[best.length - 1][0]) { best.push([d, i]); best.sort((a, b) => a[0] - b[0]); if (best.length > n) best.pop(); }
+  }
+  return best.map(([d, i]) => ({ ...toPlace(rows[i]), distanceKm: Math.round(Math.sqrt(d) * 111 * 10) / 10 }));
+}
+
+module.exports = { search, nearest, nearby, country };

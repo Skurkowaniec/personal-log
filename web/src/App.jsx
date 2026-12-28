@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Home, NotebookPen, CalendarDays, MapPin, Search as SearchIcon, Settings as SettingsIcon, Plus, LogOut, BookOpen } from 'lucide-react';
+import { Home, NotebookPen, CalendarDays, MapPin, Search as SearchIcon, Settings as SettingsIcon, Plus, LogOut, BookOpen, ListTodo } from 'lucide-react';
 import { api, flushOutbox, outboxCount } from './api.js';
 import { AppCtx } from './context.js';
 import { useRoute, go } from './router.js';
@@ -12,12 +12,14 @@ import Journal from './pages/Journal.jsx';
 import CalendarPage from './pages/CalendarPage.jsx';
 import Locations from './pages/Locations.jsx';
 import Search from './pages/Search.jsx';
+import Todos from './pages/Todos.jsx';
 import Settings from './pages/Settings.jsx';
 import QuickAdd from './components/QuickAdd.jsx';
 
 const NAV = [
   { path: '/', label: 'Today', icon: Home, module: null },
   { path: '/entries', label: 'Journal', icon: NotebookPen, module: null },
+  { path: '/todos', label: 'To-do', icon: ListTodo, module: null },
   { path: '/calendar', label: 'Calendar', icon: CalendarDays, module: 'calendar' },
   { path: '/locations', label: 'Places', icon: MapPin, module: 'locations' },
   { path: '/search', label: 'Search', icon: SearchIcon, module: null },
@@ -77,6 +79,7 @@ export default function App() {
     : section === 'calendar' ? <CalendarPage route={route} />
     : section === 'locations' ? <Locations route={route} />
     : section === 'search' ? <Search route={route} />
+    : section === 'todos' ? <Todos route={route} />
     : section === 'settings' ? <Settings route={route} />
     : <Dashboard route={route} />;
   const initials = (profile.name || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();

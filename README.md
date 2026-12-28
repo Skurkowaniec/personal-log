@@ -33,6 +33,7 @@ Everything lives in one encrypted file on your own PC. Your phone and work PC ca
 | Calendar | Day, week and month views; your journal, places and appointments together; Google/Gmail, Outlook, iCloud and any .ics calendar |
 | Places | Several cities and countries per day, offline search of 135,000 places, GPS check-in from the phone, travel statistics |
 | Email | Gmail, Interia.pl, Outlook, iCloud or any IMAP mailbox shown per day (headers only, read-only) |
+| To-do | Shared to-dos on the home PC, phone and work PC; open ones work on each device even while the home PC is off |
 | Search | Instant full-text search over everything, accent-insensitive (Kraków = krakow) |
 | Companion app | iPhone, Android and any browser: write, check in, view the last 60 days; works offline and sends later |
 | Security | AES-256 encrypted database, password + printable recovery key, YubiKey or authenticator app |
@@ -59,6 +60,7 @@ The home screen for any day (use the arrows or date picker to move between days)
 - Any number of entries per day, each with title, text, **mood** (8 moods) and **tags**.
 - Full editor for long entries; entries from the phone are marked as such.
 - Browse all entries by date; open any day from the calendar or search.
+- **One entry per day** (setting, on by default): writing from the phone, work PC or home PC on the same day is added to that day's entry, so a day reads as one. Re-sent items never duplicate.
 - Edits from different devices are merged by "latest change wins", so nothing is overwritten by an older copy.
 
 ## Calendar
@@ -78,7 +80,7 @@ The home screen for any day (use the arrows or date picker to move between days)
 
 - **Several places per day**, with optional arrival and departure times and notes.
 - **Offline city search:** 135,000 cities and towns worldwide with region and country, no internet needed.
-- **GPS check-in** from the phone ("I'm here") finds the nearest city automatically.
+- **Add a place** from the phone: GPS lists the nearest towns (from the home PC's full list, or 49,000 towns offline) so you tap the right one, or search for any place, or type it freely; day and time can be changed.
 - **Travel statistics:** countries visited, places per year, days abroad (based on your home country).
 - Places show in Today, the calendar and search.
 
@@ -105,11 +107,23 @@ Personal Log runs on your home PC. Other devices use the **companion app**, a we
 - **Look back:** today's places, appointments and entries, plus the last 60 days of journal (searchable) and upcoming appointments, while the home PC is on.
 - **No accounts, no network setup:** the home PC opens its own encrypted link (a Cloudflare quick tunnel) when the app starts and publishes its current address, encrypted, to a beacon (ntfy.sh). Devices find it again by themselves after restarts.
 - **Offline and home-PC-off friendly:** entries wait on the device, encrypted, and are sent automatically when both are online again, even weeks later.
+- **Your own writing stays visible:** entries, places and to-dos waiting to be sent are shown on the device (marked "waiting to be sent") and removed there once the home PC has them.
 - **Download unsent entries** as a file (a safety net before clearing a browser); import it on the home PC with no duplicates.
 - **Nothing stored on the device** except the pairing and unsent entries; history is only shown, never saved there.
 - **End-to-end encrypted:** the tunnel and beacon only ever see scrambled data. Disconnect a lost device from the home PC at any time.
 
 The companion app is hosted at `https://skurkowaniec.github.io/log/` (source in `companion/`).
+
+## To-do
+
+- Add to-dos on any device with an optional due date and note; tick them off anywhere.
+- Today shows what is due; the To-do page lists open ones and those finished in the last 14 days.
+- Open to-dos are kept (encrypted) on the phone and work PC so they work while the home PC is off; finished ones are removed from devices once the home PC has them.
+
+## Home PC in the background
+
+- Closing the window keeps Personal Log running in the tray, so devices keep syncing; **Quit** in the tray stops it.
+- Optional: **Start with Windows** and **Unlock automatically on this PC** (the key is protected by your Windows account), so the home PC is ready for your devices as soon as it is on.
 
 ## Security and privacy
 

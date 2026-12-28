@@ -5,7 +5,7 @@
 // Stored on this device: the pairing and entries not yet sent (encrypted). Your journal is never stored here.
 import { importKey, encryptJson, decryptJson, normCode, randomId } from './e2e.js';
 
-const PAIR = 'plc-pairing', OUT = 'plc-outbox';
+const PAIR = 'plc-pairing', OUT = 'plc-outbox', TODOS = 'plc-todos';
 export const pairing = () => { try { return JSON.parse(localStorage.getItem(PAIR) || 'null'); } catch { return null; } };
 const savePairing = p => localStorage.setItem(PAIR, JSON.stringify(p));
 
@@ -62,7 +62,7 @@ export async function pairWithCode(code) {
   savePairing({ ...bundle, url: bundle.url || found.url, pairedAt: new Date().toISOString() });
   return bundle;
 }
-export function unpair() { localStorage.removeItem(PAIR); localStorage.removeItem(OUT); }
+export function unpair() { localStorage.removeItem(PAIR); localStorage.removeItem(OUT); localStorage.removeItem(TODOS); }
 
 // One encrypted request to the home PC. Re-finds the home PC automatically if its address changed.
 let rpcKey = null, rpcFor = null;
@@ -108,10 +108,36 @@ export async function flush() {
     return list.length;
   } finally { flushing = false; }
 }
-// Decrypted only in memory.
-export const fetchSnapshot = () => rpc('snapshot');
+// What is still waiting on this device, decrypted in memory only (so you can see what you wrote).
+export async function pendingItems() {
+  const list = outbox();
+  if (!list.length || !pairing()) return [];
+  return Promise.all(list.map(async m => ({ ...(await decryptJson(await boxKey(), m.blob)), msgId: m.id, at: m.at })));
+}
 
-// Nearest city from a compact offline list (cities over 15,000 people).
+// Open to-dos are kept on this device (encrypted) so they work while the home PC is off.
+// Done ones are dropped as soon as the home PC has them. Set KEEP_OPEN_TODOS = false to keep nothing.
+export const KEEP_OPEN_TODOS = true;
+export async function cachedTodos() {
+  const blob = localStorage.getItem(TODOS);
+  if (!blob || !pairing()) return [];
+  try { return await decryptJson(await boxKey(), blob); } catch { return []; }
+}
+async function cacheTodos(list) {
+  if (!KEEP_OPEN_TODOS) return;
+  localStorage.setItem(TODOS, await encryptJson(await boxKey(), (list || []).filter(t => !t.done)));
+}
+
+// Decrypted only in memory; only open to-dos are kept (see above).
+export async function fetchSnapshot() {
+  const snap = await rpc('snapshot');
+  await cacheTodos(snap.todos).catch(() => {});
+  return snap;
+}
+export const nearbyFromHome = (lat, lon) => rpc('nearby', { lat, lon });
+export const searchFromHome = q => rpc('placeSearch', { q });
+
+// Nearest city from a compact offline list (towns over 5,000 people).
 let cities = null;
 export async function nearestCity(lat, lon) {
   cities ||= await (await fetch('cities-small.json')).json();
@@ -120,6 +146,21 @@ export async function nearestCity(lat, lon) {
   for (const c of cities) { const d = (c[3] - lat) ** 2 + ((c[4] - lon) * k) ** 2; if (d < bd) { bd = d; best = c; } }
   if (!best || Math.sqrt(bd) * 111 > 40) return null;
   return { name: best[0], region: best[1], cc: best[2], country: new Intl.DisplayNames(['en'], { type: 'region' }).of(best[2]) };
+}
+// Offline fallbacks for the check-in screen (towns over 5,000 people).
+const toP = c => ({ name: c[0], region: c[1], cc: c[2], country: new Intl.DisplayNames(['en'], { type: 'region' }).of(c[2]), lat: c[3], lon: c[4] });
+export async function nearbyOffline(lat, lon, n = 8) {
+  cities ||= await (await fetch('cities-small.json')).json();
+  const k = Math.cos(lat * Math.PI / 180);
+  return cities.map(c => [(c[3] - lat) ** 2 + ((c[4] - lon) * k) ** 2, c]).sort((a, b) => a[0] - b[0]).slice(0, n)
+    .map(([d, c]) => ({ ...toP(c), distanceKm: Math.round(Math.sqrt(d) * 1110) / 10 }));
+}
+export async function searchOffline(q) {
+  cities ||= await (await fetch('cities-small.json')).json();
+  const f = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const n = f(q.split(',')[0].trim());
+  if (n.length < 2) return [];
+  return cities.filter(c => f(c[0]).startsWith(n)).slice(0, 10).map(toP);
 }
 
 // Safety net: save entries that have not reached the home PC yet as a file.

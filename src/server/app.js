@@ -19,11 +19,11 @@ const wa = require('@simplewebauthn/server');
 
 const DEFAULT_SETTINGS = { port: 4321, allowRemote: false, backupDir: '', backupEnabled: true };
 const DEFAULT_PROFILE = {
-  name: '', homeCountry: '', weekStart: 1, dateFormat: 'locale', theme: 'light', accent: '#4f46e5', entryTitles: true,
+  name: '', homeCountry: '', weekStart: 1, dateFormat: 'locale', theme: 'light', accent: '#4f46e5', entryTitles: true, mergeDays: true,
   modules: { calendar: true, locations: true, email: true, ai: false },
 };
 
-function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }) {
+function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null, desktop = null }) {
   fs.mkdirSync(dataDir, { recursive: true });
   const dbFile = path.join(dataDir, 'journal.db');
   const settingsFile = path.join(dataDir, 'settings.json');
@@ -142,6 +142,38 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
   }
   const outEntry = e => e && ({ ...e, tags: JSON.parse(e.tags || '[]'), deleted: !!e.deleted });
 
+  // One entry per day (setting, on by default): a new entry for a day that already has one is added to it,
+  // so the same day written on the phone, work PC and home PC reads as one. Remembered so re-sends never duplicate.
+  function saveEntry(row, updatedAt, { merge = true } = {}) {
+    if (db.prepare('SELECT 1 FROM merged_entries WHERE id = ?').get(row.id)) return { ok: true, merged: true };
+    const cur = db.prepare('SELECT id FROM entries WHERE id = ?').get(row.id);
+    const mergeOn = kvGet('profile', DEFAULT_PROFILE).mergeDays !== false;
+    if (!cur && merge && mergeOn && !row.deleted) {
+      const target = db.prepare('SELECT * FROM entries WHERE deleted = 0 AND day = ? ORDER BY created_at LIMIT 1').get(row.day);
+      if (target) {
+        const body = [target.body.trim(), String(row.body || '').trim()].filter(Boolean).join('\n\n');
+        const tags = [...new Set([...JSON.parse(target.tags || '[]'), ...JSON.parse(row.tags || '[]')])];
+        db.prepare('UPDATE entries SET body = ?, title = ?, mood = ?, tags = ?, updated_at = ? WHERE id = ?')
+          .run(body, target.title || row.title || '', target.mood ?? row.mood ?? null, JSON.stringify(tags), now(), target.id);
+        db.prepare('INSERT OR IGNORE INTO merged_entries(id, into_id, at) VALUES (?, ?, ?)').run(row.id, target.id, now());
+        return { ok: true, merged: true, id: target.id };
+      }
+    }
+    return { ...upsert('entries', row, updatedAt), id: row.id };
+  }
+  function cleanTodo(b, existing = {}) {
+    const due = b.due === null ? null : isDay(b.due) ? b.due : existing.due ?? null;
+    const done = b.done !== undefined ? (b.done ? 1 : 0) : (existing.done || 0);
+    return {
+      id: b.id || existing.id || uuid(),
+      title: String(b.title ?? existing.title ?? '').trim().slice(0, 500),
+      note: String(b.note ?? existing.note ?? '').slice(0, 10000),
+      due, done, done_at: done ? (b.done_at || existing.done_at || now()) : null,
+      source: String(b.source || existing.source || 'desktop').slice(0, 20),
+    };
+  }
+  const outTodo = r => r && ({ ...r, done: !!r.done, deleted: !!r.deleted });
+
   // Last-write-wins upsert used by both the normal API and phone sync.
   function upsert(table, row, updatedAt) {
     const cur = db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(row.id);
@@ -165,10 +197,15 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     getPort: () => settings.port,
     applyMessage: (msg) => {
       const src = 'phone';
-      if (msg.kind === 'entry') { const r = cleanEntry({ ...msg.item, source: msg.item.source || src }); if (r.day) upsert('entries', r, msg.item.updated_at); }
+      if (msg.kind === 'entry') { const r = cleanEntry({ ...msg.item, source: msg.item.source || src }); if (r.day) saveEntry(r, msg.item.updated_at); }
+      else if (msg.kind === 'todo') { const cur = db.prepare('SELECT * FROM todos WHERE id = ?').get(msg.item.id); const r = cleanTodo({ ...msg.item, source: msg.item.source || src }, cur || {}); if (r.title) upsert('todos', { ...r, deleted: !!msg.item.deleted }, msg.item.updated_at); }
       else if (msg.kind === 'location') { const r = cleanLocation({ ...msg.item, source: msg.item.source || src }); if (r.day && r.name) upsert('locations', r, msg.item.updated_at); }
     },
     buildSnapshot: () => buildSnapshot(),
+    ops: {
+      nearby: a => places.nearby(+a.lat, +a.lon, 8),
+      placeSearch: a => places.search(String(a.q || '')),
+    },
     log: (...a) => console.error(...a),
   });
   function buildSnapshot() {
@@ -177,7 +214,8 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     const p = kvGet('profile', DEFAULT_PROFILE);
     return {
       v: 1, generatedAt: now(),
-      profile: { name: p.name, appName: p.appName, theme: p.theme, accent: p.accent, weekStart: p.weekStart, homeCountry: p.homeCountry, entryTitles: p.entryTitles !== false },
+      todos: db.prepare("SELECT id, title, note, due, done, done_at, source, updated_at FROM todos WHERE deleted = 0 AND (done = 0 OR done_at >= datetime('now', '-3 days')) ORDER BY done, due IS NULL, due, created_at LIMIT 500").all().map(outTodo),
+      profile: { name: p.name, appName: p.appName, theme: p.theme, accent: p.accent, weekStart: p.weekStart, homeCountry: p.homeCountry, homeCity: p.homeCity, entryTitles: p.entryTitles !== false },
       entries: db.prepare('SELECT id, day, title, body, mood, tags, source, updated_at FROM entries WHERE deleted = 0 AND day >= ? ORDER BY day DESC, created_at DESC LIMIT 300').all(since).map(outEntry),
       locations: db.prepare('SELECT id, day, name, region, country, cc, arrived, departed, note FROM locations WHERE deleted = 0 AND day >= ? ORDER BY day DESC, coalesce(arrived, created_at) LIMIT 600').all(since),
       events: db.prepare(`SELECT e.id, e.title, e.start, e.end, e.all_day, e.location, c.name AS calendar_name, c.color FROM events e JOIN calendars c ON c.id = e.calendar_id
@@ -214,9 +252,13 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
   });
 
   app.get('/api/status', (req, res) => {
+    // Unlocked automatically at Windows start: the desktop window goes straight in.
+    let fresh = false;
+    if (db && autoUnlocked && isLocalWindow(req) && !sessionOf(req) && !vault.read().secondFactorOnThisPC) { newSession(req, res); fresh = true; }
+    const authed = !!(db && (fresh || sessionOf(req)));
     res.json({
-      version, setup: vault.exists(), unlocked: !!db, authed: !!(db && sessionOf(req)), localWindow: isLocalWindow(req),
-      profile: db && sessionOf(req) ? kvGet('profile', DEFAULT_PROFILE) : null,
+      version, setup: vault.exists(), unlocked: !!db, authed, localWindow: isLocalWindow(req),
+      profile: authed ? kvGet('profile', DEFAULT_PROFILE) : null,
     });
   });
 
@@ -335,8 +377,8 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
   app.post('/api/entries', (req, res) => {
     const row = cleanEntry(req.body || {});
     if (!row.day) return err(res, 400, 'day is required (YYYY-MM-DD)');
-    upsert('entries', row);
-    res.json(outEntry(db.prepare('SELECT * FROM entries WHERE id = ?').get(row.id)));
+    const r = saveEntry(row, undefined, { merge: req.body?.separate !== true });
+    res.json({ ...outEntry(db.prepare('SELECT * FROM entries WHERE id = ?').get(r.id)), merged: !!r.merged });
   });
   app.put('/api/entries/:id', (req, res) => {
     const cur = db.prepare('SELECT * FROM entries WHERE id = ?').get(req.params.id);
@@ -537,6 +579,25 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     res.json(db.prepare("SELECT id, day, title, substr(body, 1, 200) AS preview FROM entries WHERE deleted = 0 AND substr(day, 6, 5) = ? AND substr(day, 1, 4) <> ? ORDER BY day DESC").all(md, year));
   });
 
+  // ----- to-dos -----
+  app.get('/api/todos', (req, res) => {
+    const open = db.prepare('SELECT * FROM todos WHERE deleted = 0 AND done = 0 ORDER BY due IS NULL, due, created_at').all();
+    const done = db.prepare("SELECT * FROM todos WHERE deleted = 0 AND done = 1 AND done_at >= datetime('now', '-14 days') ORDER BY done_at DESC LIMIT 100").all();
+    res.json({ open: open.map(outTodo), done: done.map(outTodo) });
+  });
+  app.post('/api/todos', (req, res) => {
+    const row = cleanTodo(req.body || {});
+    if (!row.title) return err(res, 400, 'Write what needs doing');
+    upsert('todos', row); res.json(outTodo(db.prepare('SELECT * FROM todos WHERE id = ?').get(row.id)));
+  });
+  app.put('/api/todos/:id', (req, res) => {
+    const cur = db.prepare('SELECT * FROM todos WHERE id = ?').get(req.params.id);
+    if (!cur) return err(res, 404, 'Not found');
+    const row = cleanTodo({ ...req.body, id: cur.id }, cur);
+    upsert('todos', row); res.json(outTodo(db.prepare('SELECT * FROM todos WHERE id = ?').get(row.id)));
+  });
+  app.delete('/api/todos/:id', (req, res) => { db.prepare('UPDATE todos SET deleted = 1, updated_at = ? WHERE id = ?').run(now(), req.params.id); res.json({ ok: true }); });
+
   // ----- search -----
   app.get('/api/search', (req, res) => {
     const q = String(req.query.q || '').trim();
@@ -602,7 +663,7 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
       for (const e of entries.slice(0, 1000)) {
         const row = cleanEntry(e);
         if (!row.day) { results.entries.push({ id: e.id, error: 'bad day' }); continue; }
-        results.entries.push({ id: row.id, ...upsert('entries', { ...row, deleted: !!e.deleted }, e.updated_at) });
+        results.entries.push({ ...saveEntry({ ...row, deleted: !!e.deleted }, e.updated_at), id: row.id });
       }
       for (const l of locations.slice(0, 1000)) {
         const row = cleanLocation(l);
@@ -628,6 +689,7 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
       profile: kvGet('profile', DEFAULT_PROFILE),
       entries: db.prepare('SELECT * FROM entries WHERE deleted = 0 ORDER BY day').all().map(outEntry),
       locations: db.prepare('SELECT * FROM locations WHERE deleted = 0 ORDER BY day').all(),
+      todos: db.prepare('SELECT * FROM todos WHERE deleted = 0 ORDER BY created_at').all().map(outTodo),
       calendars: db.prepare('SELECT id, name, color, kind FROM calendars').all(),
       events: db.prepare('SELECT * FROM events ORDER BY start').all(),
     };
@@ -677,7 +739,8 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     const d = req.body || {};
     let n = 0;
     db.transaction(() => {
-      for (const e of d.entries || []) { const r = cleanEntry(e); if (r.day) { upsert('entries', r, e.updated_at); n++; } }
+      for (const e of d.entries || []) { const r = cleanEntry(e); if (r.day) { saveEntry(r, e.updated_at, { merge: d.kind === 'unsent' }); n++; } }
+      for (const x of d.todos || []) { const r = cleanTodo(x); if (r.title) { upsert('todos', r, x.updated_at); n++; } }
       for (const l of d.locations || []) { const r = cleanLocation(l); if (r.day && r.name) { upsert('locations', r, l.updated_at); n++; } }
     })();
     res.json({ imported: n });
@@ -773,6 +836,24 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
   });
   app.delete('/api/companion/devices/:id', (req, res) => { link.removeDevice(req.params.id); res.json({ ok: true }); });
 
+  app.get('/api/desktop', (req, res) => {
+    if (!desktop) return res.json({ available: false });
+    res.json({ available: true, local: isLocalWindow(req), startWithWindows: !!desktop.getStartWithWindows?.(), autoUnlock: !!desktop.keyStore?.has(), canAutoUnlock: !!desktop.keyStore?.available(), secondFactorOnThisPC: !!vault.read().secondFactorOnThisPC });
+  });
+  app.put('/api/desktop', (req, res) => {
+    if (!desktop || !isLocalWindow(req)) return err(res, 403, 'Change this in the Personal Log window on your home PC');
+    const b = req.body || {};
+    if (b.startWithWindows !== undefined) desktop.setStartWithWindows?.(!!b.startWithWindows);
+    if (b.autoUnlock !== undefined) {
+      if (b.autoUnlock) {
+        if (vault.read().secondFactorOnThisPC) return err(res, 400, 'Turn off "Require security key on this PC" first');
+        if (!desktop.keyStore?.available()) return err(res, 400, 'Windows key protection is not available on this PC');
+        desktop.keyStore.save(master);
+      } else desktop.keyStore?.clear();
+    }
+    res.json({ ok: true });
+  });
+
   app.get('/api/network', (req, res) => {
     const addrs = [];
     for (const [name, list] of Object.entries(os.networkInterfaces())) {
@@ -791,6 +872,15 @@ function createServer({ dataDir, webDir, version = '0.1.0', localSecret = null }
     app.use(express.static(webDir, { index: false, maxAge: '1h' }));
     app.get(/.*/, (req, res) => res.sendFile(path.join(webDir, 'index.html')));
   }
+
+  // Desktop extras (Electron only): keep running in the tray, start with Windows, unlock automatically.
+  // The master key for auto-unlock is protected by the Windows account (DPAPI via Electron safeStorage).
+  let autoUnlocked = false;
+  function tryAutoUnlock() {
+    if (db || !desktop?.keyStore || !vault.exists()) return;
+    try { const k = desktop.keyStore.load(); if (k) { unlock(k); autoUnlocked = true; } } catch (e) { console.error('auto-unlock failed', e.message); }
+  }
+  tryAutoUnlock();
 
   async function listen() {
     if (httpServer) { const h = httpServer; await new Promise(r => { h.close(() => r()); h.closeAllConnections(); }); }

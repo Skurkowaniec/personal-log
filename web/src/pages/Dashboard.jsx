@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, MapPin, CalendarClock, Mail, History, Sparkles, Plus, Navigation, ArrowUpRight, ArrowDownLeft, Flame, Globe2, NotebookPen } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MapPin, CalendarClock, Mail, History, Sparkles, Plus, Navigation, ArrowUpRight, ArrowDownLeft, Flame, Globe2, NotebookPen, ListTodo } from 'lucide-react';
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { useApp } from '../context.js';
@@ -9,6 +9,7 @@ import { Card, Flag, Empty, SyncNow } from '../components/ui.jsx';
 import EntryEditor, { MOODS } from '../components/EntryEditor.jsx';
 import LocationForm from '../components/LocationForm.jsx';
 import EventForm from '../components/EventForm.jsx';
+import { TodoRow, TodoAdd } from './Todos.jsx';
 import { entryTitle, entryLabel, titlesOn, isHome } from '../entries.js';
 
 function greeting(name) {
@@ -27,6 +28,7 @@ export default function Dashboard({ route }) {
   const [showAllMail, setShowAllMail] = useState(false);
   const modules = profile.modules || {};
 
+  const { data: todos } = useData(() => api.get('/api/todos'), []);
   const { data } = useData(async () => {
     const r = dayRangeIso(day, day);
     const [entries, locations, events, recent, onThisDay, emails, summary] = await Promise.all([
@@ -137,6 +139,11 @@ export default function Dashboard({ route }) {
           </>}
         </Card>}
 
+        <Card title={t('To-do')} icon={ListTodo} action={<a className="small" href="#/todos">{t('All')}</a>}>
+          <TodoAdd />
+          {(() => { const list = (todos?.open || []).filter(x => !x.due || x.due <= day).slice(0, 8);
+            return !list.length ? <Empty>{t('Nothing due.')}</Empty> : <ul className="list" style={{ marginTop: 8 }}>{list.map(x => <TodoRow key={x.id} x={x} compact />)}</ul>; })()}
+        </Card>
         <Card title={t('Recent')} icon={History} action={<a className="small" href="#/entries">{t('See all')}</a>}>
           {!data?.recent?.length ? <Empty>{t('Your entries will show up here.')}</Empty> : (
             <ul className="list">{data.recent.map(e => (

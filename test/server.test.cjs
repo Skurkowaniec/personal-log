@@ -46,6 +46,21 @@ test('setup, encryption, entries, places, search, sync, export, 2FA', async () =
   r = await call('GET', '/api/search?q=gesla'); // diacritics-insensitive full-text search
   assert.equal(r.data.entries.length, 1);
 
+  // one entry per day: a second entry for the same day is added to the first, and a re-send does not duplicate
+  r = await call('POST', '/api/sync/push', { entries: [{ id: 'm1', day, body: 'From the phone', updated_at: new Date().toISOString() }] });
+  r = await call('POST', '/api/sync/push', { entries: [{ id: 'm1', day, body: 'From the phone', updated_at: new Date().toISOString() }] });
+  let dayEntries = (await call('GET', '/api/entries?day=' + day)).data;
+  assert.equal(dayEntries.length, 1);
+  assert.equal(dayEntries[0].body, 'Zażółć gęślą jaźń in Kraków\n\nFrom the phone');
+  await call('PUT', '/api/profile', { mergeDays: false });
+
+  // to-dos
+  r = await call('POST', '/api/todos', { title: 'Buy tickets', due: day });
+  const todoId = r.data.id;
+  await call('PUT', '/api/todos/' + todoId, { done: true });
+  r = await call('GET', '/api/todos');
+  assert.equal(r.data.open.length, 0); assert.equal(r.data.done[0].title, 'Buy tickets');
+
   r = await call('POST', '/api/sync/push', { entries: [{ id: 'p1', day, title: 'phone', body: 'x', updated_at: new Date().toISOString() }] });
   assert.equal(r.data.entries[0].ok, true);
   r = await call('POST', '/api/sync/push', { entries: [{ id: 'p1', day, title: 'older', body: 'y', updated_at: '2000-01-01T00:00:00Z' }] });

@@ -29,7 +29,7 @@ function findCloudflared() {
   return null;
 }
 
-function createLink({ getConfig, setConfig, getPort, applyMessage, buildSnapshot, log = () => {} }) {
+function createLink({ getConfig, setConfig, getPort, applyMessage, buildSnapshot, ops = {}, log = () => {} }) {
   let proc = null, url = null, state = 'off', lastError = null, timer = null, healthTimer = null, restartTimer = null, backoff = 5000, stopped = true;
   const pending = new Map(); // pairId -> { code, name, expires }
   const cfg = () => getConfig();
@@ -162,6 +162,7 @@ function createLink({ getConfig, setConfig, getPort, applyMessage, buildSnapshot
       try {
         if (msg.op === 'push') { for (const m of msg.args?.items || []) await applyMessage(m, dev); out = { ok: true, received: (msg.args?.items || []).length }; }
         else if (msg.op === 'snapshot') out = buildSnapshot();
+        else if (ops[msg.op]) out = await ops[msg.op](msg.args || {}, dev);
         else return res.status(400).json({ error: 'Unknown request' });
       } catch (e) { log('rpc failed', e.message); return res.status(500).json({ error: 'The home PC could not save this' }); }
       setConfig({ ...cfg(), devices: (cfg().devices || []).map(d => d.id === dev.id ? { ...d, lastSeen: new Date().toISOString() } : d) });

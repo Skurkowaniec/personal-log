@@ -60,6 +60,7 @@ function Profile() {
       </div>
       <div className="field"><label>{t('Journal')}</label>
         <label className="check"><input type="checkbox" checked={p.entryTitles !== false} onChange={e => set('entryTitles', e.target.checked)} /> {t('Give entries a title (optional field when writing)')}</label>
+        <label className="check"><input type="checkbox" checked={p.mergeDays !== false} onChange={e => set('mergeDays', e.target.checked)} /> {t('One entry per day: add new writing (from any device) to that day\'s entry')}</label>
       </div>
       <div className="field"><label>{t('Modules')}</label>
         {[['calendar', 'Calendar'], ['locations', 'Location history'], ['email', 'Email integration'], ['ai', 'AI assistant']].map(([k, label]) => (
@@ -158,6 +159,7 @@ function Devices() {
               <button className="btn primary" disabled={busy || !name.trim()} onClick={() => run(async () => { setPairing({ ...(await api.post('/api/companion/pair', { name: name.trim() })), name: name.trim() }); setName(''); reload(); })}>{t('Connect new device')}</button></div></div>
         </>}
       </section>
+      <HomePcCard />
       {pairing && <Modal title={t('Connect {name}', { name: pairing.name })} onClose={() => { setPairing(null); reload(); }}>
         <div className="row" style={{ alignItems: 'flex-start', gap: 20 }}>
           <img src={pairing.qr} alt="QR code" className="qr" />
@@ -174,6 +176,24 @@ function Devices() {
       </Modal>}
     </div>
   );
+}
+
+// Home PC behaviour (desktop app only): stay in the tray, start with Windows, unlock automatically.
+function HomePcCard() {
+  const { toast } = useApp();
+  const { data: d, reload } = useData(() => api.get('/api/desktop'), []);
+  const [err, setErr] = useState('');
+  if (!d?.available || !d.local) return null;
+  const put = async b => { setErr(''); try { await api.put('/api/desktop', b); reload(); toast(t('Saved')); } catch (e) { setErr(e.message); } };
+  return (
+    <section className="card stack">
+      <h2>{t('Keep your devices in sync')}</h2>
+      <p className="small muted">{t('Devices sync whenever Personal Log runs and is unlocked here. Closing the window keeps it running in the tray (bottom right, next to the clock); use Quit there to stop it.')}</p>
+      <label className="check"><Switch checked={d.startWithWindows} onChange={on => put({ startWithWindows: on })} /> {t('Start Personal Log with Windows (in the tray)')}</label>
+      <label className="check"><Switch checked={d.autoUnlock} disabled={!d.canAutoUnlock || (d.secondFactorOnThisPC && !d.autoUnlock)} onChange={on => put({ autoUnlock: on })} /> {t('Unlock automatically on this PC')}</label>
+      <div className="xs faint">{d.secondFactorOnThisPC ? t('Not available while a security key is required on this PC.') : t('Your key is protected by your Windows account: anyone who can sign in to this Windows user can open the journal. Phones and the work PC still need pairing.')}</div>
+      {err && <div className="danger small">{err}</div>}
+    </section>);
 }
 
 function Security() {

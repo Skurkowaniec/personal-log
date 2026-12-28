@@ -63,6 +63,28 @@ test('pair, send, view, re-find the home PC, block the rest of the API, disconne
     let snap = await store.fetchSnapshot();
     assert.ok(snap.entries.some(e => e.title === 'From the phone'));
 
+    // same day from another device: merged into one entry at home
+    await store.queue('entry', { day: '2026-12-19', body: 'Evening walk', tags: [] });
+    await new Promise(r => setTimeout(r, 300));
+    r = await call('GET', '/api/entries?day=2026-12-19');
+    assert.equal(r.data.length, 1);
+    assert.match(r.data[0].body, /Coffee in Kraków\n\nEvening walk$/);
+
+    // to-dos: made on the phone, synced home, kept (open only) on the phone
+    const todo = await store.queue('todo', { title: 'Book flights', due: '2026-12-20', done: false });
+    await new Promise(r => setTimeout(r, 300));
+    snap = await store.fetchSnapshot();
+    assert.equal(snap.todos.find(t => t.id === todo.id).title, 'Book flights');
+    assert.equal((await store.cachedTodos()).length, 1);
+    await call('PUT', '/api/todos/' + todo.id, { done: true });
+    await store.fetchSnapshot();
+    assert.equal((await store.cachedTodos()).length, 0);
+    assert.ok(!JSON.stringify(Object.fromEntries(ls)).includes('Book flights')); // encrypted at rest
+
+    // nearby places come from the home PC's full list
+    const near = await store.nearbyFromHome(36.3423, -5.2492); // Manilva
+    assert.ok(near.some(p => p.name === 'Manilva'), near.map(p => p.name).join(', '));
+
     // The tunnel address changed: the app looks it up again by itself.
     localStorage.setItem('plc-pairing', JSON.stringify({ ...store.pairing(), url: 'http://127.0.0.1:9' }));
     snap = await store.fetchSnapshot();

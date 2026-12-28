@@ -337,3 +337,8 @@ body { font-size: .906rem; }
 @media (max-width: 1100px) { .grid.stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.todo-row { display: flex; gap: 12px; align-items: flex-start; }
+.todo-check { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 2px solid var(--line-strong); background: none; display: grid; place-items: center; color: #fff; margin-top: 1px; padding: 0; cursor: pointer; }
+.todo-check:hover { border-color: var(--accent); }
+.todo-check.on { background: var(--accent); border-color: var(--accent); }
+.title.done { text-decoration: line-through; color: var(--text-3); }

@@ -60,6 +60,14 @@ const MIGRATIONS = [
   );
   CREATE INDEX emails_day ON emails(day);
   `,
+  `
+  CREATE TABLE todos (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', due TEXT, done INTEGER NOT NULL DEFAULT 0, done_at TEXT,
+    source TEXT NOT NULL DEFAULT 'desktop', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX todos_open ON todos(done, due);
+  CREATE TABLE merged_entries (id TEXT PRIMARY KEY, into_id TEXT NOT NULL, at TEXT NOT NULL);
+  `,
 ];
 
 function open(file, masterKey) {
