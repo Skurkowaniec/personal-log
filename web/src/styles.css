@@ -342,3 +342,40 @@ body { font-size: .906rem; }
 .todo-check:hover { border-color: var(--accent); }
 .todo-check.on { background: var(--accent); border-color: var(--accent); }
 .title.done { text-decoration: line-through; color: var(--text-3); }
+
+/* ---------- phones: fit the screen automatically ---------- */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { overflow-x: hidden; }
+img, video, canvas, svg { max-width: 100%; }
+.preview, .title, .place-name, .entry-card, .note, .chip { overflow-wrap: anywhere; }
+/* iPhone zooms into any text field under 16px and stays zoomed: keep fields at 16px on touch screens */
+@media (pointer: coarse), (max-width: 780px) {
+  input[type=text], input[type=password], input[type=date], input[type=time], input[type=url], input[type=number], input[type=search], input[type=email], select, textarea { font-size: 16px; }
+  input[type=date], input[type=time] { min-width: 0; -webkit-appearance: none; appearance: none; min-height: 44px; }
+  .btn { min-height: 40px; }
+}
+@media (max-width: 780px) {
+  .modal { max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; }
+  .page-head .row { width: 100%; }
+}
+/* phones: the bottom bar replaces the side rail so pages get the full width */
+@media (max-width: 600px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { display: none; }
+  .bottom-nav { display: grid !important; grid-template-columns: repeat(6, 1fr); }
+  .page { padding: calc(14px + env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom)); }
+  .month { min-height: 0; grid-auto-rows: minmax(64px, auto); }
+  .month .cell { padding: 4px 3px; }
+  .month .cities { font-size: .58rem; font-weight: 600; }
+  .month .num { width: 22px; height: 22px; font-size: .76rem; }
+  .hours .body { max-height: calc(100dvh - 16rem); min-height: 240px; }
+  .page-head { gap: 10px; }
+  h1 { font-size: 1.4rem; }
+  .grid.stats { gap: 10px; }
+  .stat-card { padding: 12px 14px; }
+  .stat { font-size: 1.4rem; }
+  .composer-bar { gap: 6px; }
+  .tabs-line { margin-left: -14px; margin-right: -14px; padding: 0 14px; scrollbar-width: none; }
+  .tabs-line::-webkit-scrollbar { display: none; }
+}
+@media (pointer: coarse), (max-width: 780px) { .composer textarea { font-size: 16px; } }

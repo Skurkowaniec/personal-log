@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Home, NotebookPen, CalendarDays, MapPin, Search as SearchIcon, Settings as SettingsIcon, Plus, LogOut, BookOpen, ListTodo } from 'lucide-react';
+import { Home, NotebookPen, CalendarDays, MapPin, Search as SearchIcon, Settings as SettingsIcon, Plus, LogOut, BookOpen, ListTodo, MoreHorizontal } from 'lucide-react';
 import { api, flushOutbox, outboxCount } from './api.js';
 import { AppCtx } from './context.js';
 import { useRoute, go } from './router.js';
@@ -32,6 +32,7 @@ export default function App() {
   const [offline, setOffline] = useState(false);
   const [pending, setPending] = useState(outboxCount());
   const [toastMsg, setToastMsg] = useState(null);
+  const [more, setMore] = useState(false);
   const [quick, setQuick] = useState(null);
 
   const toast = useCallback(msg => { setToastMsg(msg); setTimeout(() => setToastMsg(null), 3000); }, []);
@@ -111,11 +112,15 @@ export default function App() {
         </main>
       </div>
       <nav className="bottom-nav">
-        {nav.slice(0, 2).map(n => <a key={n.path} href={'#' + n.path} className={active(n.path) ? 'active' : ''}><n.icon className="ico" />{t(n.label)}</a>)}
+        {['/', '/entries'].map(pth => nav.find(n => n.path === pth)).filter(Boolean).map(n => <a key={n.path} href={'#' + n.path} className={active(n.path) ? 'active' : ''}><n.icon className="ico" />{t(n.label)}</a>)}
         <button aria-label={t('Add')} onClick={() => setQuick('menu')}><span className="add"><Plus className="ico" /></span></button>
-        {nav.slice(2, 3).map(n => <a key={n.path} href={'#' + n.path} className={active(n.path) ? 'active' : ''}><n.icon className="ico" />{t(n.label)}</a>)}
-        <a href="#/settings" className={active('/settings') ? 'active' : ''}><SettingsIcon className="ico" />{t('Settings')}</a>
+        {['/todos', '/calendar'].map(pth => nav.find(n => n.path === pth)).filter(Boolean).map(n => <a key={n.path} href={'#' + n.path} className={active(n.path) ? 'active' : ''}><n.icon className="ico" />{t(n.label)}</a>)}
+        <button className={['/locations', '/search', '/settings'].some(active) ? 'active' : ''} onClick={() => setMore(true)}><MoreHorizontal className="ico" />{t('More')}</button>
       </nav>
+      {more && <div className="modal-bg" onClick={() => setMore(false)}><div className="modal stack" onClick={e => e.stopPropagation()}>
+        {[...nav.filter(n => ['/locations', '/search'].includes(n.path)), { path: '/settings', label: 'Settings', icon: SettingsIcon }].map(n => <a key={n.path} className="btn" style={{ justifyContent: 'flex-start', height: 48 }} href={'#' + n.path} onClick={() => setMore(false)}><n.icon className="ico" />{t(n.label)}</a>)}
+        <button className="btn ghost" style={{ justifyContent: 'flex-start', height: 48 }} onClick={async () => { setMore(false); await api.post('/api/logout'); refresh(); }}><LogOut className="ico" />{t('Sign out')}</button>
+      </div></div>}
       {quick && <QuickAdd kind={quick} onClose={() => setQuick(null)} toast={toast} />}
       {toastMsg && <div className="toast">{toastMsg}</div>}
     </AppCtx.Provider>
