@@ -113,7 +113,7 @@ export default function App() {
       </div>
       <nav className="bottom-nav">
         {['/', '/entries'].map(pth => nav.find(n => n.path === pth)).filter(Boolean).map(n => <a key={n.path} href={'#' + n.path} className={active(n.path) ? 'active' : ''}><n.icon className="ico" />{t(n.label)}</a>)}
-        <button aria-label={t('Add')} onClick={() => setQuick('menu')}><span className="add"><Plus className="ico" /></span></button>
+        <button aria-label={t('Add')} onClick={() => setQuick('entry')}><span className="add"><Plus className="ico" /></span></button>
         {['/todos', '/calendar'].map(pth => nav.find(n => n.path === pth)).filter(Boolean).map(n => <a key={n.path} href={'#' + n.path} className={active(n.path) ? 'active' : ''}><n.icon className="ico" />{t(n.label)}</a>)}
         <button className={['/locations', '/search', '/settings'].some(active) ? 'active' : ''} onClick={() => setMore(true)}><MoreHorizontal className="ico" />{t('More')}</button>
       </nav>

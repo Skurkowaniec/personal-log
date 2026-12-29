@@ -14,7 +14,11 @@ export default function QuickAdd({ kind, onClose, toast, offline }) {
   const [err, setErr] = useState('');
   const done = () => { window.dispatchEvent(new Event('pl-changed')); };
 
-  if (mode === 'entry') return <EntryEditor onClose={onClose} onSaved={done} />;
+  if (mode === 'entry') return <EntryEditor onClose={onClose} onSaved={done} alt={
+    <div className="row" style={{ gap: 6 }}>
+      <button className="btn soft sm" onClick={() => setMode('checkin')}>📍 {t("I'm here")}</button>
+      <button className="btn soft sm" onClick={() => setMode('place')}>🗺️ {t('Add a place')}</button>
+    </div>} />;
   if (mode === 'place') return <LocationForm onClose={onClose} onSaved={done} />;
   if (mode === 'checkin') {
     const locate = () => {

@@ -133,7 +133,8 @@ function Main({ onUnpair }) {
   const saved = async (kind, item, msg) => { const r = await queue(kind, item); if (msg) say(msg); setTimeout(refresh, 1200); return r; };
   // Entries and places: what home has + what is still waiting here.
   const waiting = kind => items.filter(i => i.kind === kind).map(i => ({ ...i.item, pending: true }));
-  const entries = [...waiting('entry'), ...(snap?.entries || [])];
+  const mergeDays = snap?.profile?.mergeDays !== false;
+  const entries = mergeDays ? byDayEntries([...(snap?.entries || []), ...waiting('entry')]) : [...waiting('entry'), ...(snap?.entries || [])];
   const places = [...(snap?.locations || []), ...waiting('location')];
   // To-dos: home's list (or the copy kept here) with changes made here on top.
   const todos = (() => {
@@ -142,7 +143,8 @@ function Main({ onUnpair }) {
     return [...m.values()].filter(t => !t.deleted);
   })();
   const statusText = { connecting: 'Connecting…', online: 'Home PC connected', offline: 'No internet', locked: 'Home PC is locked', 'not-found': 'Home PC is off', 'home-off': 'Home PC is off' }[conn];
-  const ctx = { snap, pending, refresh, open: setSheet, say, conn, entries, places, todos, saved, homeOnline, lastContact };
+  const write = day => setSheet({ entry: day || today() });
+  const ctx = { write, mergeDays, snap, pending, refresh, open: setSheet, say, conn, entries, places, todos, saved, homeOnline, lastContact };
 
   return (
     <div className="c-shell">
@@ -166,17 +168,12 @@ function Main({ onUnpair }) {
       <nav className="c-tabs">
         <button className={tab === 'today' ? 'active' : ''} onClick={() => setTab('today')}><Home className="ico" />Today</button>
         <button className={tab === 'journal' ? 'active' : ''} onClick={() => setTab('journal')}><NotebookPen className="ico" />Journal</button>
-        <button onClick={() => setSheet('menu')} aria-label="Add"><span className="add"><Plus className="ico" /></span></button>
+        <button onClick={() => write()} aria-label="Write"><span className="add"><Plus className="ico" /></span></button>
         <button className={tab === 'todos' ? 'active' : ''} onClick={() => setTab('todos')}><ListTodo className="ico" />To-do</button>
         <button className={tab === 'calendar' ? 'active' : ''} onClick={() => setTab('calendar')}><CalendarDays className="ico" />Calendar</button>
       </nav>
 
-      {sheet === 'menu' && <Modal title="Add" onClose={() => setSheet(null)}>
-        <button className="c-big-btn" onClick={() => setSheet('entry')}><span className="ic"><NotebookPen className="ico" /></span><div><div className="title">New entry</div><div className="xs faint">Write what you did</div></div></button>
-        <button className="c-big-btn" onClick={() => setSheet('checkin')}><span className="ic"><Navigation className="ico" /></span><div><div className="title">Add a place</div><div className="xs faint">Where you are, or type any place</div></div></button>
-        <button className="c-big-btn" onClick={() => setSheet('todo')}><span className="ic"><ListTodo className="ico" /></span><div><div className="title">New to-do</div><div className="xs faint">Shows on all your devices</div></div></button>
-      </Modal>}
-      {sheet === 'entry' && <EntrySheet onClose={() => setSheet(null)} onSave={item => saved('entry', item, homeOnline ? 'Sent to your home PC' : 'Saved on this device; it goes home when your home PC is on')} />}
+      {sheet?.entry && <EntrySheet day={sheet.entry} entries={entries} mergeDays={mergeDays} switchTo={setSheet} onClose={() => setSheet(null)} onSave={item => saved('entry', item, homeOnline ? 'Sent to your home PC' : 'Saved on this device; it goes home when your home PC is on')} />}
       {sheet === 'checkin' && <CheckinSheet homeOnline={homeOnline} onClose={() => setSheet(null)} onSave={item => saved('location', item, `Added: ${item.name}`)} />}
       {sheet === 'todo' && <TodoSheet onClose={() => setSheet(null)} onSave={item => saved('todo', item, 'To-do added')} />}
       {toast && <div className="toast" style={{ bottom: 100 }}>{toast}</div>}
@@ -194,15 +191,27 @@ function HomeNote({ conn, lastContact }) {
   return <div className="note small" style={{ marginBottom: 12 }}>{msg}{lastContact ? ` Last synced ${ago(lastContact)}.` : ''}</div>;
 }
 
+// One entry per day: home's entry with what is still waiting here added below it.
+function byDayEntries(list) {
+  const m = new Map();
+  for (const e of list) {
+    const cur = m.get(e.day);
+    if (!cur) { m.set(e.day, { ...e }); continue; }
+    cur.body = [cur.body?.trim(), e.body?.trim()].filter(Boolean).join('\n\n');
+    cur.tags = [...new Set([...(cur.tags || []), ...(e.tags || [])])];
+    cur.pending = cur.pending || e.pending; cur.mood ||= e.mood; cur.title ||= e.title;
+  }
+  return [...m.values()];
+}
 const Pending = () => <span className="sending">waiting to be sent</span>;
-const EntryCard = ({ e, clamp = 6 }) => (
-  <div className="entry-card">
+const EntryCard = ({ e, clamp = 6, onOpen }) => (
+  <div className="entry-card" role="button" tabIndex={0} style={{ cursor: 'pointer' }} onClick={onOpen}>
     {(e.mood || (titlesOn() && e.title)) && <div className="title">{e.mood} {titlesOn() ? e.title : ''}</div>}
     <div className="preview" style={{ WebkitLineClamp: clamp }}>{e.body}</div>
     {(e.tags?.length > 0 || e.pending) && <div className="row" style={{ marginTop: 6 }}>{(e.tags || []).map(t => <span key={t} className="tag">#{t}</span>)}{e.pending && <Pending />}</div>}
   </div>);
 
-function Today({ snap, open, conn, entries, places, todos, saved }) {
+function Today({ write, snap, open, conn, entries, places, todos, saved }) {
   const d = today();
   const dayEntries = entries.filter(e => e.day === d);
   const dayPlaces = places.filter(l => l.day === d);
@@ -217,11 +226,11 @@ function Today({ snap, open, conn, entries, places, todos, saved }) {
         <h1>{fmtDay(d)}</h1>
       </div>
       <div className="grid cols-2" style={{ gridTemplateColumns: '1fr 1fr' }}>
-        <button className="c-big-btn" onClick={() => open('entry')}><span className="ic"><NotebookPen className="ico" /></span><div className="title">Write</div></button>
+        <button className="c-big-btn" onClick={() => write(d)}><span className="ic"><NotebookPen className="ico" /></span><div className="title">Write</div></button>
         <button className="c-big-btn" onClick={() => open('checkin')}><span className="ic"><Navigation className="ico" /></span><div className="title">Add place</div></button>
       </div>
       <Card title="Journal" icon={NotebookPen}>
-        {!dayEntries.length ? <Empty>Nothing written today.</Empty> : dayEntries.map(e => <EntryCard key={e.id} e={e} />)}
+        {!dayEntries.length ? <div className="click" onClick={() => write(d)}><Empty>Nothing written today. Tap to write.</Empty></div> : dayEntries.map(e => <EntryCard key={e.id} e={e} onOpen={() => write(d)} />)}
       </Card>
       <Card title="Where I was" icon={MapPin}>
         {!dayPlaces.length ? <Empty>No places yet today.</Empty> :
@@ -238,7 +247,7 @@ function Today({ snap, open, conn, entries, places, todos, saved }) {
   );
 }
 
-function Journal({ entries }) {
+function Journal({ entries, write }) {
   const [q, setQ] = useState('');
   const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const list = entries.filter(e => !q || fold(e.title + ' ' + e.body + ' ' + (e.tags || []).join(' ')).includes(fold(q))).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
@@ -250,7 +259,7 @@ function Journal({ entries }) {
       <section className="card">
         {!list.length ? <Empty>{q ? 'Nothing found.' : 'No entries yet.'}</Empty> : list.map(e => {
           const head = e.day !== last ? (last = e.day, <h3 style={{ marginTop: 14 }}>{fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })}</h3>) : null;
-          return <React.Fragment key={e.id}>{head}<EntryCard e={e} clamp={4} /></React.Fragment>;
+          return <React.Fragment key={e.id}>{head}<EntryCard e={e} clamp={4} onOpen={() => write(e.day)} /></React.Fragment>;
         })}
       </section>
       <p className="xs faint">Older entries and full search are on your home PC.</p>
@@ -351,13 +360,24 @@ function SettingsTab({ onUnpair, refresh, pending, say }) {
   );
 }
 
-function EntrySheet({ onClose, onSave }) {
-  const [e, setE] = useState({ day: today(), title: '', body: '', mood: null, tags: '' });
+// Write straight away. If the day already has an entry, what you type is added to it.
+function EntrySheet({ day, entries, mergeDays, switchTo, onClose, onSave }) {
+  const [e, setE] = useState({ day, title: '', body: '', mood: null, tags: '' });
+  const existing = mergeDays ? entries.find(x => x.day === e.day) : null;
+  const ok = e.body.trim() || e.title.trim();
+  const save = () => { onSave({ day: e.day, title: existing ? '' : e.title, body: e.body.trim(), mood: existing ? null : e.mood, tags: e.tags.split(',').map(s => s.trim()).filter(Boolean) }); onClose(); };
   return (
-    <Modal title="New entry" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!e.body.trim() && !e.title.trim()} onClick={() => { onSave({ day: e.day, title: e.title, body: e.body, mood: e.mood, tags: e.tags.split(',').map(s => s.trim()).filter(Boolean) }); onClose(); }}>Save</button></>}>
-      <div className="row"><input type="date" value={e.day} onChange={x => setE({ ...e, day: x.target.value })} style={{ width: 160 }} />{titlesOn() && <input type="text" className="grow" style={{ flex: 1 }} value={e.title} onChange={x => setE({ ...e, title: x.target.value })} placeholder="Title (optional)" />}</div>
-      <textarea value={e.body} autoFocus onChange={x => setE({ ...e, body: x.target.value })} placeholder="What did you do?" style={{ minHeight: 180 }} />
-      <div className="row" style={{ gap: 2 }}>{MOODS.map(m => <button key={m} className={'mood-btn' + (e.mood === m ? ' on' : '')} onClick={() => setE({ ...e, mood: e.mood === m ? null : m })}>{m}</button>)}</div>
+    <Modal title={e.day === today() ? 'Today' : fmtDay(e.day, { weekday: 'short', day: 'numeric', month: 'short' })} onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!ok} onClick={save}>{existing ? 'Add' : 'Save'}</button></>}>
+      <div className="row" style={{ gap: 6 }}>
+        <input type="date" value={e.day} onChange={x => x.target.value && setE({ ...e, day: x.target.value })} style={{ width: 160 }} />
+        <div className="grow" />
+        <button className="btn soft sm" onClick={() => switchTo('checkin')}><Navigation className="ico-sm" />Place</button>
+        <button className="btn soft sm" onClick={() => switchTo('todo')}><ListTodo className="ico-sm" />To-do</button>
+      </div>
+      {existing && <div className="day-so-far" ref={el => { if (el) el.scrollTop = el.scrollHeight; }}>{[existing.mood, existing.body].filter(Boolean).join(' ')}</div>}
+      {!existing && titlesOn() && <input type="text" value={e.title} onChange={x => setE({ ...e, title: x.target.value })} placeholder="Title (optional)" />}
+      <textarea value={e.body} autoFocus onChange={x => setE({ ...e, body: x.target.value })} placeholder={existing ? 'Add to this day…' : 'What did you do?'} style={{ minHeight: existing ? 140 : 180 }} />
+      {!existing && <div className="row" style={{ gap: 2 }}>{MOODS.map(m => <button key={m} className={'mood-btn' + (e.mood === m ? ' on' : '')} onClick={() => setE({ ...e, mood: e.mood === m ? null : m })}>{m}</button>)}</div>}
       <input type="text" value={e.tags} onChange={x => setE({ ...e, tags: x.target.value })} placeholder="Tags, comma separated" />
     </Modal>
   );

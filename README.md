@@ -114,6 +114,11 @@ Personal Log runs on your home PC. Other devices use the **companion app**, a we
 
 The companion app is hosted at `https://skurkowaniec.github.io/log/` (source in `companion/`).
 
+## Writing
+
+- One entry per day. Tap a day's entry (or **+**, or **Write**) and the cursor is already at the end of it, ready to type; on the phone the day so far is shown above and what you type is added below it.
+- **+** opens writing straight away; *Place* and *To-do* buttons sit at the top of it.
+
 ## To-do
 
 - Add to-dos on any device with an optional date, hour and note; tick them off anywhere.
