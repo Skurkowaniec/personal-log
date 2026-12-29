@@ -70,6 +70,13 @@ test('pair, send, view, re-find the home PC, block the rest of the API, disconne
     assert.equal(r.data.length, 1);
     assert.match(r.data[0].body, /Coffee in Kraków\n\nEvening walk$/);
 
+    // editing the day's entry on the phone replaces its text at home
+    const home = r.data[0];
+    await store.queue('entry', { id: home.id, day: home.day, title: '', body: 'Rewritten on the phone', tags: [] });
+    await new Promise(r => setTimeout(r, 300));
+    r = await call('GET', '/api/entries?day=' + home.day);
+    assert.equal(r.data.length, 1); assert.equal(r.data[0].body, 'Rewritten on the phone');
+
     // to-dos: made on the phone, synced home, kept (open only) on the phone
     const todo = await store.queue('todo', { title: 'Book flights', due: '2026-12-20', done: false });
     await new Promise(r => setTimeout(r, 300));
