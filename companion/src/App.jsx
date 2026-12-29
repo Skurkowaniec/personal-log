@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Home, NotebookPen, CalendarDays, Settings, Plus, MapPin, Navigation, Share, SquarePlus, QrCode, BookOpen, RefreshCw, Search, LogOut, Smartphone, Download, ListTodo, Check, CalendarClock, Plane, Pencil } from 'lucide-react';
 import jsQR from 'jsqr';
-import { pairing, pairWithCode, unpair, queue, flush, outbox, fetchSnapshot, exportUnsent, pendingItems, cachedTodos, nearbyFromHome, searchFromHome, nearbyOffline, searchOffline } from './store.js';
+import { pairing, pairWithCode, unpair, queue, flush, outbox, fetchSnapshot, exportUnsent, pendingItems, replacePending, cachedTodos, nearbyFromHome, searchFromHome, nearbyOffline, searchOffline } from './store.js';
 import { normCode } from './e2e.js';
 import { applyTheme, getTheme } from '../../web/src/theme.js';
 import Modal from '../../web/src/components/Modal.jsx';
@@ -132,7 +132,7 @@ function Main({ onUnpair }) {
   const homeOnline = conn === 'online';
   const saved = async (kind, item, msg) => { const r = await queue(kind, item); if (msg) say(msg); setTimeout(refresh, 1200); return r; };
   // Entries and places: what home has + what is still waiting here.
-  const waiting = kind => items.filter(i => i.kind === kind).map(i => ({ ...i.item, pending: true }));
+  const waiting = kind => items.filter(i => i.kind === kind).map(i => ({ ...i.item, pending: true, msgId: i.msgId }));
   const mergeDays = snap?.profile?.mergeDays !== false;
   // An edit made here (same id as home's entry) replaces home's text; anything else is new text.
   const homeEntries = (snap?.entries || []).map(e => ({ ...e, ...waiting('entry').find(w => w.id === e.id) }));
@@ -176,7 +176,7 @@ function Main({ onUnpair }) {
         <button className={tab === 'calendar' ? 'active' : ''} onClick={() => setTab('calendar')}><CalendarDays className="ico" />Calendar</button>
       </nav>
 
-      {sheet?.entry && <EntrySheet day={sheet.entry} entries={entries} homeEntries={homeEntries} mergeDays={mergeDays} switchTo={setSheet} onClose={() => setSheet(null)} onSave={item => saved('entry', item, homeOnline ? 'Sent to your home PC' : 'Saved on this device; it goes home when your home PC is on')} />}
+      {sheet?.entry && <EntrySheet day={sheet.entry} entries={entries} homeEntries={homeEntries} homeOnline={homeOnline} mergeDays={mergeDays} switchTo={setSheet} onClose={() => setSheet(null)} onSave={item => item ? saved('entry', item, homeOnline ? 'Sent to your home PC' : 'Saved on this device; it goes home when your home PC is on') : (say('Changes saved'), refresh())} />}
       {sheet === 'checkin' && <CheckinSheet homeOnline={homeOnline} onClose={() => setSheet(null)} onSave={item => saved('location', item, `Added: ${item.name}`)} />}
       {sheet === 'todo' && <TodoSheet onClose={() => setSheet(null)} onSave={item => saved('todo', item, 'To-do added')} />}
       {toast && <div className="toast" style={{ bottom: 100 }}>{toast}</div>}
@@ -199,7 +199,9 @@ function byDayEntries(list) {
   const m = new Map();
   for (const e of list) {
     const cur = m.get(e.day);
-    if (!cur) { m.set(e.day, { ...e }); continue; }
+    const part = { id: e.id, msgId: e.msgId, home: !e.pending };
+    if (!cur) { m.set(e.day, { ...e, parts: [part] }); continue; }
+    cur.parts.push(part);
     cur.body = [cur.body?.trim(), e.body?.trim()].filter(Boolean).join('\n\n');
     cur.tags = [...new Set([...(cur.tags || []), ...(e.tags || [])])];
     cur.pending = cur.pending || e.pending; cur.mood ||= e.mood; cur.title ||= e.title;
@@ -364,12 +366,12 @@ function SettingsTab({ onUnpair, refresh, pending, say }) {
 }
 
 // Write straight away. If the day already has an entry, what you type is added to it.
-function EntrySheet({ day, entries, homeEntries, mergeDays, switchTo, onClose, onSave }) {
+function EntrySheet({ day, entries, homeEntries, homeOnline, mergeDays, switchTo, onClose, onSave }) {
   const [e, setE] = useState({ day, title: '', body: '', mood: null, tags: '' });
   const [editing, setEditing] = useState(null); // the day's entry, opened for changes
   const existing = mergeDays ? entries.find(x => x.day === e.day) : null;
-  const editable = homeEntries.find(x => x.day === e.day);
-  if (editing) return <EditEntry entry={editing} onClose={onClose} onSave={onSave} back={() => setEditing(null)} />;
+  const editable = existing || null;
+  if (editing) return <EditEntry entry={editing} homeOnline={homeOnline} onClose={onClose} onSave={onSave} back={() => setEditing(null)} />;
   const ok = e.body.trim() || e.title.trim();
   const save = () => { onSave({ day: e.day, title: existing ? '' : e.title, body: e.body.trim(), mood: existing ? null : e.mood, tags: e.tags.split(',').map(s => s.trim()).filter(Boolean) }); onClose(); };
   return (
@@ -380,7 +382,7 @@ function EntrySheet({ day, entries, homeEntries, mergeDays, switchTo, onClose, o
         <button className="btn soft sm" onClick={() => switchTo('todo')}><ListTodo className="ico-sm" />To-do</button>
       </div>
       <input type="date" value={e.day} onChange={x => x.target.value && setE({ ...e, day: x.target.value })} />
-      {existing && <div className="day-so-far" ref={el => { if (el) el.scrollTop = el.scrollHeight; }}>{[existing.mood, existing.body].filter(Boolean).join(' ')}</div>}
+      {existing && <div className="day-so-far" title="Tap to edit" onClick={() => setEditing(existing)} ref={el => { if (el) el.scrollTop = el.scrollHeight; }}>{[existing.mood, existing.body].filter(Boolean).join(' ')}</div>}
       {!existing && titlesOn() && <input type="text" value={e.title} onChange={x => setE({ ...e, title: x.target.value })} placeholder="Title (optional)" />}
       <textarea value={e.body} autoFocus onChange={x => setE({ ...e, body: x.target.value })} placeholder={existing ? 'Add to this day…' : 'What did you do?'} style={{ minHeight: existing ? 140 : 180 }} />
       {!existing && <div className="row" style={{ gap: 2 }}>{MOODS.map(m => <button key={m} className={'mood-btn' + (e.mood === m ? ' on' : '')} onClick={() => setE({ ...e, mood: e.mood === m ? null : m })}>{m}</button>)}</div>}
@@ -390,11 +392,21 @@ function EntrySheet({ day, entries, homeEntries, mergeDays, switchTo, onClose, o
 }
 
 // Change the day's text, title, mood or tags. Sent home like anything else; the newest change wins.
-function EditEntry({ entry, onClose, onSave, back }) {
+// Change the day's text, title, mood or tags.
+// Home's entry is replaced (the newest change wins); text still waiting on this device is rewritten before it is sent.
+function EditEntry({ entry, homeOnline, onClose, onSave, back }) {
   const [e, setE] = useState({ ...entry, tags: (entry.tags || []).join(', ') });
-  const save = () => { onSave({ id: entry.id, day: entry.day, title: e.title || '', body: e.body.trim(), mood: e.mood || null, tags: e.tags.split(',').map(s => s.trim()).filter(Boolean) }); onClose(); };
+  const parts = entry.parts || [{ id: entry.id, msgId: entry.msgId, home: !entry.pending }];
+  const home = parts.find(p => p.home);
+  const waitingHere = parts.filter(p => p.msgId).map(p => p.msgId);
+  const save = async () => {
+    const item = { id: home ? home.id : parts[0].id, day: entry.day, title: e.title || '', body: e.body.trim(), mood: e.mood || null, tags: e.tags.split(',').map(s => s.trim()).filter(Boolean) };
+    if (waitingHere.length) await replacePending(waitingHere, 'entry', item);
+    onSave(waitingHere.length ? null : item, item); onClose();
+  };
   return (
     <Modal title={'Edit · ' + fmtDay(entry.day, { weekday: 'short', day: 'numeric', month: 'short' })} onClose={onClose} footer={<><button className="btn" onClick={back}>Back</button><button className="btn primary" disabled={!e.body.trim() && !e.title} onClick={save}>Save changes</button></>}>
+      {!home && !homeOnline && <div className="note small">Your home PC is not connected, so only what you wrote on this device is shown here. Earlier text for this day stays on the home PC, and what you save here is added to it.</div>}
       {titlesOn() && <input type="text" value={e.title || ''} onChange={x => setE({ ...e, title: x.target.value })} placeholder="Title (optional)" />}
       <textarea value={e.body} autoFocus onChange={x => setE({ ...e, body: x.target.value })} style={{ minHeight: '40dvh' }} />
       <div className="row" style={{ gap: 2 }}>{MOODS.map(m => <button key={m} className={'mood-btn' + (e.mood === m ? ' on' : '')} onClick={() => setE({ ...e, mood: e.mood === m ? null : m })}>{m}</button>)}</div>

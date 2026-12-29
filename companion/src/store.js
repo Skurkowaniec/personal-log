@@ -109,6 +109,12 @@ export async function flush() {
   } finally { flushing = false; }
 }
 // What is still waiting on this device, decrypted in memory only (so you can see what you wrote).
+// Replace unsent items (e.g. after editing them) with one new item, before they leave this device.
+export async function replacePending(msgIds, kind, item) {
+  const drop = new Set(msgIds);
+  saveOut(outbox().filter(x => !drop.has(x.id)));
+  return queue(kind, item);
+}
 export async function pendingItems() {
   const list = outbox();
   if (!list.length || !pairing()) return [];
